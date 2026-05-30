@@ -6,7 +6,6 @@ defmodule ExBitcoinkernelTest do
     BlockCheckFlags,
     BlockHeader,
     Context,
-    ChainstateManager,
     Nif,
     Script,
     ScriptFlags,
