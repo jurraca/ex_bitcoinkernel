@@ -28,43 +28,102 @@ defmodule BitcoinKernel do
       :ok = BitcoinKernel.Script.verify(script, amount, tx, spent_outputs, 0)
   """
 
-    @type t :: reference()
+  @type t :: reference()
 
-    alias BitcoinKernel.{Block, Context, ChainstateManager, Transaction, Script}
+  alias BitcoinKernel.{Block, Context, ChainstateManager, Transaction, Script, Txid}
 
-    @doc"""
-      Takes a previous tx, the spending tx, and the output indexes of the input and spending txs.
-    Returns whether script execution succeeded or not.
-    """
-    @spec verify(binary(), non_neg_integer(), binary(), non_neg_integer()) :: :ok | {:error, atom()}
-    def verify(prev_tx_bytes, vout_index, spending_tx_bytes, spend_input_index) do
-      # The transaction being SPENT (the one with the locking script)
-      {:ok, prev_tx} = Transaction.new(prev_tx_bytes)
-      {:ok, prev_out} = Transaction.get_output(prev_tx, vout_index)
-      {:ok, script} = Transaction.output_script_pubkey(prev_out)
-      {:ok, amount} = Transaction.output_value(prev_out)
-      
-      # The transaction doing the SPENDING (the one with the unlocking script/witness)
-      {:ok, spending_tx} = Transaction.new(spending_tx_bytes)
-      
+  @doc """
+  Verify that a transaction input spends a previous transaction output.
+
+  This checks that input `spend_input_index` of `spending_tx_bytes` references
+  output `vout_index` of `prev_tx_bytes`, then verifies that the input satisfies
+  the previous output's script.
+
+  This is script/spend verification, not full chain-context consensus validation:
+  it does not prove the previous output exists in the active UTXO set, is unspent,
+  or is mature.
+  """
+  @spec verify(binary(), non_neg_integer(), binary(), non_neg_integer()) :: :ok | {:error, atom()}
+  def verify(prev_tx_bytes, vout_index, spending_tx_bytes, spend_input_index)
+      when is_integer(vout_index) and vout_index >= 0 and is_integer(spend_input_index) and
+             spend_input_index >= 0 do
+    with {:ok, prev_tx} <- Transaction.new(prev_tx_bytes),
+         {:ok, spending_tx} <- Transaction.new(spending_tx_bytes),
+         {:ok, true} <-
+           input_references_prevout?(spending_tx, spend_input_index, prev_tx, vout_index),
+         {:ok, prev_out} <- Transaction.get_output(prev_tx, vout_index),
+         {:ok, script} <- Transaction.output_script_pubkey(prev_out),
+         {:ok, amount} <- Transaction.output_value(prev_out) do
       Script.verify(script, amount, spending_tx, [prev_out], spend_input_index)
-  end
-
-  @spec get_chainman(String.t(), String.t(), atom()) :: {:ok, t()} | {:error, atom()}
-  def get_chainman(datadir, blocksdir, network \\ :mainnet) do
-    with {:ok, ctx} <- Context.new(network),
-      {:ok, chainman} <- ChainstateManager.new(ctx, datadir, blocksdir) do
-      {:ok, chainman} 
+    else
+      {:ok, false} -> {:error, :outpoint_mismatch}
+      other -> other
     end
   end
 
+  def verify(_prev_tx_bytes, _vout_index, _spending_tx_bytes, _spend_input_index) do
+    {:error, :invalid_index}
+  end
+
+  defp input_references_prevout?(spending_tx, input_index, prev_tx, prev_vout) do
+    with {:ok, input} <- Transaction.get_input(spending_tx, input_index),
+         {:ok, outpoint} <- Transaction.input_outpoint(input),
+         {:ok, outpoint_txid} <- Transaction.Outpoint.txid(outpoint),
+         {:ok, outpoint_vout} <- Transaction.Outpoint.index(outpoint),
+         {:ok, prev_txid} <- Transaction.get_txid(prev_tx),
+         {:ok, txids_equal?} <- txid_equals(outpoint_txid, prev_txid) do
+      {:ok, txids_equal? and outpoint_vout == prev_vout}
+    end
+  end
+
+  defp txid_equals(txid1, txid2) do
+    case Txid.equals?(txid1, txid2) do
+      value when is_boolean(value) -> {:ok, value}
+      {:error, reason} -> {:error, reason}
+    end
+  end
+
+  @doc """
+  Create a chainstate manager for the given Bitcoin network and data directories.
+
+  `datadir` should point at the Bitcoin Core data directory containing chainstate
+  and block index data. `blocksdir` should point at the blocks directory.
+
+  The chainstate manager opens the underlying databases directly, so the same
+  datadir generally cannot be used concurrently by a running `bitcoind` process.
+
+  `network` may be one of `:mainnet`, `:testnet`, `:testnet4`, `:signet`, or
+  `:regtest`.
+  """
+  @spec get_chainman(String.t(), String.t(), atom()) :: {:ok, t()} | {:error, atom()}
+  def get_chainman(datadir, blocksdir, network \\ :mainnet) do
+    with {:ok, ctx} <- Context.new(network),
+         {:ok, chainman} <- ChainstateManager.new(ctx, datadir, blocksdir) do
+      {:ok, chainman}
+    end
+  end
+
+  @doc """
+  Get the active chain resource from a chainstate manager.
+
+  The returned chain reference can be used with `get_block/3` or lower-level
+  `BitcoinKernel.ChainstateManager` chain traversal functions.
+  """
   @spec get_chain(t()) :: {:ok, t()} | {:error, atom()}
   def get_chain(chainman), do: ChainstateManager.active_chain(chainman)
 
+  @doc """
+  Read a block at `block_height` from disk using a chainstate manager and chain.
+
+  This first resolves the block tree entry at the requested height from `chain`,
+  then asks `chainman` to read the corresponding full block data.
+
+  Returns `{:error, :invalid_block_height}` if `block_height` is not an integer.
+  """
   @spec get_block(t(), t(), non_neg_integer()) :: {:ok, t()} | {:error, atom()}
   def get_block(chainman, chain, block_height) when is_integer(block_height) do
     case ChainstateManager.chain_entry_at(chain, block_height) do
-      {:ok, entry} -> ChainstateManager.read_block(chainman, entry)  
+      {:ok, entry} -> ChainstateManager.read_block(chainman, entry)
       {:error, reason} -> {:error, reason}
     end
   end
@@ -73,10 +132,23 @@ defmodule BitcoinKernel do
     {:error, :invalid_block_height}
   end
 
+  @doc """
+  Get the transaction at `index` from a block resource.
+
+  Returns `{:error, :invalid_tx_index}` if `index` is not an integer. If the
+  index is an integer but outside the block's transaction range, the underlying
+  NIF returns `{:error, :index_out_of_bounds}`.
+  """
   @spec get_tx(t(), non_neg_integer()) :: {:ok, t()} | {:error, atom()}
   def get_tx(block, index) when is_integer(index), do: Block.get_transaction(block, index)
   def get_tx(_block, _index), do: {:error, :invalid_tx_index}
 
+  @doc """
+  Serialize the script pubkey from a transaction output resource.
+
+  This is a convenience wrapper around `BitcoinKernel.Transaction.output_script_pubkey/1`
+  followed by `BitcoinKernel.Script.to_bytes/1`.
+  """
   @spec get_output_script_bytes(t()) :: {:ok, binary()} | {:error, atom()}
   def get_output_script_bytes(output) do
     case Transaction.output_script_pubkey(output) do

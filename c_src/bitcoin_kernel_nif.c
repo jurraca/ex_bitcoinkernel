@@ -66,9 +66,9 @@ typedef struct { btck_BlockSpentOutputs *ptr; } nif_block_spent_outputs_t;
 typedef struct { btck_TransactionSpentOutputs *ptr; } nif_transaction_spent_outputs_t;
 typedef struct { btck_Transaction *ptr; } nif_transaction_t;
 typedef struct { btck_TransactionOutput *ptr; } nif_transaction_output_t;
-typedef struct { const btck_TransactionInput *ptr; } nif_transaction_input_t;
-typedef struct { const btck_TransactionOutPoint *ptr; } nif_transaction_out_point_t;
-typedef struct { const btck_Txid *ptr; } nif_txid_t;
+typedef struct { btck_TransactionInput *ptr; } nif_transaction_input_t;
+typedef struct { btck_TransactionOutPoint *ptr; } nif_transaction_out_point_t;
+typedef struct { btck_Txid *ptr; } nif_txid_t;
 typedef struct { const btck_Coin *ptr; } nif_coin_t;
 typedef struct { btck_ScriptPubkey *ptr; } nif_script_pubkey_t;
 typedef struct { btck_PrecomputedTransactionData *ptr; } nif_precomputed_tx_data_t;
@@ -172,22 +172,22 @@ static void dtor_transaction_output(ErlNifEnv *env, void *obj) {
     if (r->ptr) { btck_transaction_output_destroy(r->ptr); r->ptr = NULL; }
 }
 
-/* TransactionInput is a view - not owned */
 static void dtor_transaction_input(ErlNifEnv *env, void *obj) {
     (void)env;
-    (void)obj;
+    nif_transaction_input_t *r = (nif_transaction_input_t *)obj;
+    if (r->ptr) { btck_transaction_input_destroy(r->ptr); r->ptr = NULL; }
 }
 
-/* TransactionOutPoint is a view - not owned */
 static void dtor_transaction_out_point(ErlNifEnv *env, void *obj) {
     (void)env;
-    (void)obj;
+    nif_transaction_out_point_t *r = (nif_transaction_out_point_t *)obj;
+    if (r->ptr) { btck_transaction_out_point_destroy(r->ptr); r->ptr = NULL; }
 }
 
-/* Txid is a view - not owned */
 static void dtor_txid(ErlNifEnv *env, void *obj) {
     (void)env;
-    (void)obj;
+    nif_txid_t *r = (nif_txid_t *)obj;
+    if (r->ptr) { btck_txid_destroy(r->ptr); r->ptr = NULL; }
 }
 
 /* Coin is a view - not owned */
@@ -561,8 +561,13 @@ static ERL_NIF_TERM nif_transaction_get_txid(ErlNifEnv *env, int argc, const ERL
         return ERROR_TUPLE("txid_retrieval_failed");
     }
 
+    btck_Txid *owned = btck_txid_copy(txid);
+    if (!owned) {
+        return ERROR_TUPLE("txid_copy_failed");
+    }
+
     nif_txid_t *res = enif_alloc_resource(res_txid, sizeof(nif_txid_t));
-    res->ptr = txid;
+    res->ptr = owned;
 
     return OK_TUPLE(make_resource_term(env, res));
 }
@@ -673,8 +678,111 @@ static ERL_NIF_TERM nif_transaction_get_input_at(ErlNifEnv *env, int argc, const
         return ERROR_TUPLE("input_retrieval_failed");
     }
 
+    /* Copy the input so we own it */
+    btck_TransactionInput *owned = btck_transaction_input_copy(input);
+    if (!owned) {
+        return ERROR_TUPLE("input_copy_failed");
+    }
+
     nif_transaction_input_t *res = enif_alloc_resource(res_transaction_input, sizeof(nif_transaction_input_t));
-    res->ptr = input;
+    res->ptr = owned;
+
+    return OK_TUPLE(make_resource_term(env, res));
+}
+
+/**
+ * transaction_input_get_outpoint(input) -> {:ok, ref} | {:error, reason}
+ */
+static ERL_NIF_TERM nif_transaction_input_get_outpoint(ErlNifEnv *env, int argc, const ERL_NIF_TERM argv[]) {
+    (void)argc;
+
+    nif_transaction_input_t *input_res;
+    if (!enif_get_resource(env, argv[0], res_transaction_input, (void **)&input_res)) {
+        return BADARG;
+    }
+    if (!input_res->ptr) {
+        return ERROR_TUPLE("null_resource");
+    }
+
+    const btck_TransactionOutPoint *outpoint = btck_transaction_input_get_out_point(input_res->ptr);
+    if (!outpoint) {
+        return ERROR_TUPLE("outpoint_retrieval_failed");
+    }
+
+    btck_TransactionOutPoint *owned = btck_transaction_out_point_copy(outpoint);
+    if (!owned) {
+        return ERROR_TUPLE("outpoint_copy_failed");
+    }
+
+    nif_transaction_out_point_t *res = enif_alloc_resource(
+        res_transaction_out_point, sizeof(nif_transaction_out_point_t));
+    res->ptr = owned;
+
+    return OK_TUPLE(make_resource_term(env, res));
+}
+
+/**
+ * transaction_input_get_sequence(input) -> {:ok, integer()} | {:error, reason}
+ */
+static ERL_NIF_TERM nif_transaction_input_get_sequence(ErlNifEnv *env, int argc, const ERL_NIF_TERM argv[]) {
+    (void)argc;
+
+    nif_transaction_input_t *input_res;
+    if (!enif_get_resource(env, argv[0], res_transaction_input, (void **)&input_res)) {
+        return BADARG;
+    }
+    if (!input_res->ptr) {
+        return ERROR_TUPLE("null_resource");
+    }
+
+    uint32_t sequence = btck_transaction_input_get_sequence(input_res->ptr);
+    return OK_TUPLE(enif_make_uint(env, sequence));
+}
+
+/**
+ * transaction_outpoint_get_index(outpoint) -> {:ok, integer()} | {:error, reason}
+ */
+static ERL_NIF_TERM nif_transaction_outpoint_get_index(ErlNifEnv *env, int argc, const ERL_NIF_TERM argv[]) {
+    (void)argc;
+
+    nif_transaction_out_point_t *outpoint_res;
+    if (!enif_get_resource(env, argv[0], res_transaction_out_point, (void **)&outpoint_res)) {
+        return BADARG;
+    }
+    if (!outpoint_res->ptr) {
+        return ERROR_TUPLE("null_resource");
+    }
+
+    uint32_t index = btck_transaction_out_point_get_index(outpoint_res->ptr);
+    return OK_TUPLE(enif_make_uint(env, index));
+}
+
+/**
+ * transaction_outpoint_get_txid(outpoint) -> {:ok, ref} | {:error, reason}
+ */
+static ERL_NIF_TERM nif_transaction_outpoint_get_txid(ErlNifEnv *env, int argc, const ERL_NIF_TERM argv[]) {
+    (void)argc;
+
+    nif_transaction_out_point_t *outpoint_res;
+    if (!enif_get_resource(env, argv[0], res_transaction_out_point, (void **)&outpoint_res)) {
+        return BADARG;
+    }
+    if (!outpoint_res->ptr) {
+        return ERROR_TUPLE("null_resource");
+    }
+
+    const btck_Txid *txid = btck_transaction_out_point_get_txid(outpoint_res->ptr);
+    if (!txid) {
+        return ERROR_TUPLE("txid_retrieval_failed");
+    }
+
+    btck_Txid *owned = btck_txid_copy(txid);
+    if (!owned) {
+        return ERROR_TUPLE("txid_copy_failed");
+    }
+
+    nif_txid_t *res = enif_alloc_resource(res_txid, sizeof(nif_txid_t));
+    res->ptr = owned;
 
     return OK_TUPLE(make_resource_term(env, res));
 }
@@ -1727,6 +1835,10 @@ static ErlNifFunc nif_funcs[] = {
     {"nif_transaction_count_outputs", 1, nif_transaction_count_outputs, 0},
     {"nif_transaction_get_output_at", 2, nif_transaction_get_output_at, 0},
     {"nif_transaction_get_input_at", 2, nif_transaction_get_input_at, 0},
+    {"nif_transaction_input_get_outpoint", 1, nif_transaction_input_get_outpoint, 0},
+    {"nif_transaction_input_get_sequence", 1, nif_transaction_input_get_sequence, 0},
+    {"nif_transaction_outpoint_get_index", 1, nif_transaction_outpoint_get_index, 0},
+    {"nif_transaction_outpoint_get_txid", 1, nif_transaction_outpoint_get_txid, 0},
     {"nif_transaction_get_locktime", 1, nif_transaction_get_locktime, 0},
     {"nif_transaction_output_get_script_pubkey", 1, nif_transaction_output_get_script_pubkey, 0},
     {"nif_transaction_output_get_amount", 1, nif_transaction_output_get_amount, 0},
@@ -1818,4 +1930,4 @@ static int upgrade(ErlNifEnv *env, void **priv_data, void **old_priv_data, ERL_N
     return load(env, priv_data, load_info);
 }
 
-ERL_NIF_INIT(Elixir.Bitcoinkernel.Nif, nif_funcs, load, NULL, upgrade, NULL)
+ERL_NIF_INIT(Elixir.BitcoinKernel.Nif, nif_funcs, load, NULL, upgrade, NULL)

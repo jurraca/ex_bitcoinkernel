@@ -15,7 +15,7 @@ defmodule BitcoinKernel.Nif do
     end
   end
 
-  # Phase 2: Context & Chain Setup
+  # Context & Chain Setup
   def nif_chain_params_create(_chain_type), do: :erlang.nif_error(:nif_not_loaded)
   def nif_context_options_create(), do: :erlang.nif_error(:nif_not_loaded)
   def nif_context_options_set_chainparams(_opts, _params), do: :erlang.nif_error(:nif_not_loaded)
@@ -30,7 +30,7 @@ defmodule BitcoinKernel.Nif do
 
   def nif_chainstate_manager_create(_opts), do: :erlang.nif_error(:nif_not_loaded)
 
-  # Phase 3: Block & Transaction Parsing
+  # Block & Transaction Parsing
   def nif_transaction_create(_raw_bytes), do: :erlang.nif_error(:nif_not_loaded)
   def nif_transaction_to_bytes(_tx), do: :erlang.nif_error(:nif_not_loaded)
   def nif_transaction_get_txid(_tx), do: :erlang.nif_error(:nif_not_loaded)
@@ -38,6 +38,10 @@ defmodule BitcoinKernel.Nif do
   def nif_transaction_count_outputs(_tx), do: :erlang.nif_error(:nif_not_loaded)
   def nif_transaction_get_output_at(_tx, _idx), do: :erlang.nif_error(:nif_not_loaded)
   def nif_transaction_get_input_at(_tx, _idx), do: :erlang.nif_error(:nif_not_loaded)
+  def nif_transaction_input_get_outpoint(_input), do: :erlang.nif_error(:nif_not_loaded)
+  def nif_transaction_input_get_sequence(_input), do: :erlang.nif_error(:nif_not_loaded)
+  def nif_transaction_outpoint_get_index(_outpoint), do: :erlang.nif_error(:nif_not_loaded)
+  def nif_transaction_outpoint_get_txid(_outpoint), do: :erlang.nif_error(:nif_not_loaded)
   def nif_transaction_get_locktime(_tx), do: :erlang.nif_error(:nif_not_loaded)
   def nif_transaction_output_get_script_pubkey(_output), do: :erlang.nif_error(:nif_not_loaded)
   def nif_transaction_output_get_amount(_output), do: :erlang.nif_error(:nif_not_loaded)
@@ -63,14 +67,14 @@ defmodule BitcoinKernel.Nif do
   def nif_txid_to_bytes(_txid), do: :erlang.nif_error(:nif_not_loaded)
   def nif_txid_equals(_t1, _t2), do: :erlang.nif_error(:nif_not_loaded)
 
-  # Phase 4: Script Verification
+  # Script Verification
   def nif_precomputed_transaction_data_create(_tx, _spent_outputs),
     do: :erlang.nif_error(:nif_not_loaded)
 
   def nif_script_pubkey_verify(_script, _amount, _tx, _precomputed, _input_idx, _flags),
     do: :erlang.nif_error(:nif_not_loaded)
 
-  # Phase 5: Block Validation
+  # Block Validation
   def nif_block_validation_state_create(), do: :erlang.nif_error(:nif_not_loaded)
 
   def nif_block_check(_block, _consensus_params, _flags, _state),
@@ -80,7 +84,7 @@ defmodule BitcoinKernel.Nif do
   def nif_block_validation_state_get_result(_state), do: :erlang.nif_error(:nif_not_loaded)
   def nif_chain_params_get_consensus_params(_params), do: :erlang.nif_error(:nif_not_loaded)
 
-  # Phase 6: Chain Traversal
+  # Chain Traversal
   def nif_chainstate_manager_get_best_entry(_chainman), do: :erlang.nif_error(:nif_not_loaded)
   def nif_chainstate_manager_get_active_chain(_chainman), do: :erlang.nif_error(:nif_not_loaded)
 
