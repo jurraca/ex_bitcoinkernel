@@ -66,7 +66,10 @@ defmodule BitcoinKernelTest do
       {:ok, hash} = Block.hash_bytes(block)
       assert byte_size(hash) == 32
       # Genesis hash in internal byte order (little-endian)
-      assert hash == Base.decode16!("6fe28c0ab6f1b372c1a6a246ae63f74f931e8365e15a089c68d6190000000000", case: :lower)
+      assert hash ==
+               Base.decode16!("6fe28c0ab6f1b372c1a6a246ae63f74f931e8365e15a089c68d6190000000000",
+                 case: :lower
+               )
     end
 
     test "get header" do
@@ -261,7 +264,9 @@ defmodule BitcoinKernelTest do
       {:ok, block} = Block.new(genesis_bytes())
       {:ok, state} = Nif.nif_block_validation_state_create()
 
-      assert {:error, :block_check_failed} = Block.check(block, consensus_params, BlockCheckFlags.merkle(), state)
+      assert {:error, :block_check_failed} =
+               Block.check(block, consensus_params, BlockCheckFlags.merkle(), state)
+
       assert {:ok, :invalid} = Nif.nif_block_validation_state_get_mode(state)
       assert {:ok, :mutated} = Nif.nif_block_validation_state_get_result(state)
     end

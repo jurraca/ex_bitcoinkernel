@@ -76,7 +76,14 @@ defmodule BitcoinKernel.Script do
   @doc """
   Verify a script with pre-computed transaction data (for batch verification).
   """
-  @spec verify_with_precomputed(t(), integer(), reference(), reference(), non_neg_integer(), non_neg_integer()) ::
+  @spec verify_with_precomputed(
+          t(),
+          integer(),
+          reference(),
+          reference(),
+          non_neg_integer(),
+          non_neg_integer()
+        ) ::
           :ok | {:error, atom()}
   def verify_with_precomputed(script, amount, tx, precomputed, input_index, flags \\ nil) do
     flags = flags || ScriptFlags.all()

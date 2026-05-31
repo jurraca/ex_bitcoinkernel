@@ -44,7 +44,8 @@ defmodule BitcoinKernel.ChainstateManager do
   """
   @spec new(reference(), String.t(), String.t(), keyword()) :: {:ok, t()} | {:error, atom()}
   def new(context, data_dir, blocks_dir, opts \\ []) do
-    with {:ok, cm_opts} <- Nif.nif_chainstate_manager_options_create(context, data_dir, blocks_dir),
+    with {:ok, cm_opts} <-
+           Nif.nif_chainstate_manager_options_create(context, data_dir, blocks_dir),
          :ok <- maybe_set_worker_threads(cm_opts, opts),
          {:ok, chainman} <- Nif.nif_chainstate_manager_create(cm_opts) do
       {:ok, chainman}

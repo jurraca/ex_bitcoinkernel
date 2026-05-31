@@ -46,7 +46,9 @@ defmodule BitcoinKernel.Context do
 
   @doc "Set chain parameters on context options."
   @spec options_set_chainparams(reference(), reference()) :: :ok | {:error, atom()}
-  defdelegate options_set_chainparams(opts, params), to: Nif, as: :nif_context_options_set_chainparams
+  defdelegate options_set_chainparams(opts, params),
+    to: Nif,
+    as: :nif_context_options_set_chainparams
 
   @doc "Create a context from configured options."
   @spec create(reference()) :: {:ok, t()} | {:error, atom()}
