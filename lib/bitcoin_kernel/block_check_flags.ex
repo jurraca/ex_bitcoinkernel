@@ -1,4 +1,4 @@
-defmodule ExBitcoinkernel.BlockCheckFlags do
+defmodule BitcoinKernel.BlockCheckFlags do
   @moduledoc """
   Block check flag constants.
 

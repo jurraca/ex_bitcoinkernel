@@ -1,4 +1,4 @@
-defmodule ExBitcoinkernel.BlockHeader do
+defmodule BitcoinKernel.BlockHeader do
   @moduledoc """
   Parse and inspect Bitcoin block headers.
 
@@ -7,12 +7,12 @@ defmodule ExBitcoinkernel.BlockHeader do
 
   ## Examples
 
-      {:ok, header} = ExBitcoinkernel.BlockHeader.new(raw_80_bytes)
-      {:ok, 1231006505} = ExBitcoinkernel.BlockHeader.timestamp(header)
-      {:ok, hash_bytes} = ExBitcoinkernel.BlockHeader.hash_bytes(header)
+      {:ok, header} = BitcoinKernel.BlockHeader.new(raw_80_bytes)
+      {:ok, 1231006505} = BitcoinKernel.BlockHeader.timestamp(header)
+      {:ok, hash_bytes} = BitcoinKernel.BlockHeader.hash_bytes(header)
   """
 
-  alias ExBitcoinkernel.Nif
+  alias BitcoinKernel.Nif
 
   @type t :: reference()
 

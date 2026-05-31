@@ -6,7 +6,7 @@
 
 # Paths
 PRIV_DIR = priv
-NIF_SO = $(PRIV_DIR)/ex_bitcoinkernel_nif.so
+NIF_SO = $(PRIV_DIR)/bitcoin_kernel_nif.so
 C_SRC_DIR = c_src
 
 # Bitcoin Core kernel library

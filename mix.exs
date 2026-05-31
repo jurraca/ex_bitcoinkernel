@@ -1,13 +1,13 @@
-defmodule ExBitcoinkernel.MixProject do
+defmodule BitcoinKernel.MixProject do
   use Mix.Project
 
   @version "0.1.0"
-  @source_url "https://github.com/yourorg/ex_bitcoinkernel"
+  @source_url "https://github.com/yourorg/bitcoin_kernel"
   @bitcoin_core_commit "f1344e6c7fd0e32e825f11859bc6dcf4286dc4c5"
 
   def project do
     [
-      app: :ex_bitcoinkernel,
+      app: :bitcoin_kernel,
       version: @version,
       elixir: "~> 1.19",
       start_permanent: Mix.env() == :prod,
@@ -42,7 +42,7 @@ defmodule ExBitcoinkernel.MixProject do
 
   defp package do
     [
-      name: "ex_bitcoinkernel",
+      name: "bitcoin_kernel",
       licenses: ["MIT"],
       links: %{
         "GitHub" => @source_url,
@@ -51,7 +51,7 @@ defmodule ExBitcoinkernel.MixProject do
       # Include C source and Makefile, but NOT the bitcoin submodule.
       # The Makefile will fetch it at build time for hex users.
       files: ~w(
-        lib c_src/ex_bitcoinkernel_nif.c Makefile
+        lib c_src/bitcoin_kernel_nif.c Makefile
         mix.exs README.md LICENSE .formatter.exs
       )
     ]

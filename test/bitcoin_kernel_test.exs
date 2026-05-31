@@ -1,7 +1,7 @@
-defmodule ExBitcoinkernelTest do
+defmodule BitcoinKernelTest do
   use ExUnit.Case, async: true
 
-  alias ExBitcoinkernel.{
+  alias BitcoinKernel.{
     Block,
     BlockCheckFlags,
     BlockHeader,

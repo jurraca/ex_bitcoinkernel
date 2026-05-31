@@ -1,4 +1,4 @@
-defmodule ExBitcoinkernel.Context do
+defmodule BitcoinKernel.Context do
   @moduledoc """
   Bitcoin kernel context — the root object for validation.
 
@@ -7,16 +7,16 @@ defmodule ExBitcoinkernel.Context do
 
   ## Examples
 
-      {:ok, ctx} = ExBitcoinkernel.Context.new(:regtest)
+      {:ok, ctx} = BitcoinKernel.Context.new(:regtest)
 
       # Or with explicit options:
-      {:ok, opts} = ExBitcoinkernel.Context.options_create()
-      {:ok, params} = ExBitcoinkernel.Context.chain_params(:mainnet)
-      :ok = ExBitcoinkernel.Context.options_set_chainparams(opts, params)
-      {:ok, ctx} = ExBitcoinkernel.Context.create(opts)
+      {:ok, opts} = BitcoinKernel.Context.options_create()
+      {:ok, params} = BitcoinKernel.Context.chain_params(:mainnet)
+      :ok = BitcoinKernel.Context.options_set_chainparams(opts, params)
+      {:ok, ctx} = BitcoinKernel.Context.create(opts)
   """
 
-  alias ExBitcoinkernel.Nif
+  alias BitcoinKernel.Nif
 
   @type chain_type :: :mainnet | :testnet | :testnet4 | :signet | :regtest
   @type t :: reference()

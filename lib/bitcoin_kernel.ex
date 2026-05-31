@@ -15,11 +15,11 @@ defmodule BitcoinKernel do
       {:ok, chainman} = BitcoinKernel.get_chainman("/path/to/datadir", "/path/to/blocksdir", :mainnet)
 
       # Get a chain object
-      {:ok, chain} = ExBitcoinKernel.get_chain(chainman)
+      {:ok, chain} = BitcoinKernel.get_chain(chainman)
 
       # Get a block, passing the chain manager and the chain object
-      {:ok, block} = ExBitcoinKernel.get_block(chainman, chain, 900_001)
-      {:ok, block_bytes} = ExBitcoinKernel.Block.to_bytes(block)
+      {:ok, block} = BitcoinKernel.get_block(chainman, chain, 900_001)
+      {:ok, block_bytes} = BitcoinKernel.Block.to_bytes(block)
 
       # Parse a raw transaction
       {:ok, tx} = BitcoinKernel.Transaction.new(raw_tx_bytes)
@@ -33,7 +33,7 @@ defmodule BitcoinKernel do
     alias BitcoinKernel.{Block, Context, ChainstateManager, Transaction, Script}
 
     @doc"""
-      Takes a previous tx, the spending tx, and the ouput indexes of the input and spending txs.
+      Takes a previous tx, the spending tx, and the output indexes of the input and spending txs.
     Returns whether script execution succeeded or not.
     """
     @spec verify(binary(), non_neg_integer(), binary(), non_neg_integer()) :: :ok | {:error, atom()}

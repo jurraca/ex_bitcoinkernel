@@ -1818,4 +1818,4 @@ static int upgrade(ErlNifEnv *env, void **priv_data, void **old_priv_data, ERL_N
     return load(env, priv_data, load_info);
 }
 
-ERL_NIF_INIT(Elixir.ExBitcoinkernel.Nif, nif_funcs, load, NULL, upgrade, NULL)
+ERL_NIF_INIT(Elixir.Bitcoinkernel.Nif, nif_funcs, load, NULL, upgrade, NULL)

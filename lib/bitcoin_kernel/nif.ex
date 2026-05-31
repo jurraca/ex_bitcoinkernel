@@ -1,11 +1,18 @@
-defmodule ExBitcoinkernel.Nif do
+defmodule BitcoinKernel.Nif do
   @moduledoc false
   @on_load :load_nif
 
   @doc false
   def load_nif do
-    nif_path = :filename.join(:code.priv_dir(:ex_bitcoinkernel), ~c"ex_bitcoinkernel_nif")
-    :erlang.load_nif(nif_path, 0)
+    case :code.priv_dir(:bitcoin_kernel) do
+      {:error, reason} ->
+        {:error, {:priv_dir_not_found, reason}}
+
+      priv_dir ->
+        priv_dir
+        |> :filename.join(~c"bitcoin_kernel_nif")
+        |> :erlang.load_nif(0)
+    end
   end
 
   # Phase 2: Context & Chain Setup
@@ -65,7 +72,10 @@ defmodule ExBitcoinkernel.Nif do
 
   # Phase 5: Block Validation
   def nif_block_validation_state_create(), do: :erlang.nif_error(:nif_not_loaded)
-  def nif_block_check(_block, _consensus_params, _flags, _state), do: :erlang.nif_error(:nif_not_loaded)
+
+  def nif_block_check(_block, _consensus_params, _flags, _state),
+    do: :erlang.nif_error(:nif_not_loaded)
+
   def nif_block_validation_state_get_mode(_state), do: :erlang.nif_error(:nif_not_loaded)
   def nif_block_validation_state_get_result(_state), do: :erlang.nif_error(:nif_not_loaded)
   def nif_chain_params_get_consensus_params(_params), do: :erlang.nif_error(:nif_not_loaded)
@@ -73,7 +83,10 @@ defmodule ExBitcoinkernel.Nif do
   # Phase 6: Chain Traversal
   def nif_chainstate_manager_get_best_entry(_chainman), do: :erlang.nif_error(:nif_not_loaded)
   def nif_chainstate_manager_get_active_chain(_chainman), do: :erlang.nif_error(:nif_not_loaded)
-  def nif_chainstate_manager_process_block(_chainman, _block), do: :erlang.nif_error(:nif_not_loaded)
+
+  def nif_chainstate_manager_process_block(_chainman, _block),
+    do: :erlang.nif_error(:nif_not_loaded)
+
   def nif_chainstate_manager_read_block(_chainman, _entry), do: :erlang.nif_error(:nif_not_loaded)
   def nif_chain_get_height(_chain), do: :erlang.nif_error(:nif_not_loaded)
   def nif_chain_get_by_height(_chain, _height), do: :erlang.nif_error(:nif_not_loaded)

@@ -1,4 +1,4 @@
-defmodule ExBitcoinkernel.Script do
+defmodule BitcoinKernel.Script do
   @moduledoc """
   Script verification using Bitcoin Core's consensus engine.
 
@@ -8,7 +8,7 @@ defmodule ExBitcoinkernel.Script do
 
   ## Examples
 
-      alias ExBitcoinkernel.{Script, Transaction, ScriptFlags}
+      alias BitcoinKernel.{Script, Transaction, ScriptFlags}
 
       # Parse the spending transaction
       {:ok, tx} = Transaction.new(spending_tx_bytes)
@@ -22,8 +22,8 @@ defmodule ExBitcoinkernel.Script do
       :ok = Script.verify(script, amount, tx, [output], 0)
   """
 
-  alias ExBitcoinkernel.Nif
-  alias ExBitcoinkernel.ScriptFlags
+  alias BitcoinKernel.Nif
+  alias BitcoinKernel.ScriptFlags
 
   @type t :: reference()
 

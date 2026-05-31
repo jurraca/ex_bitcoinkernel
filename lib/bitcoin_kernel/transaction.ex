@@ -1,4 +1,4 @@
-defmodule ExBitcoinkernel.Transaction do
+defmodule BitcoinKernel.Transaction do
   @moduledoc """
   Parse and inspect Bitcoin transactions.
 
@@ -7,12 +7,12 @@ defmodule ExBitcoinkernel.Transaction do
 
   ## Examples
 
-      {:ok, tx} = ExBitcoinkernel.Transaction.new(raw_bytes)
-      {:ok, 2} = ExBitcoinkernel.Transaction.count_inputs(tx)
-      {:ok, txid_bytes} = ExBitcoinkernel.Transaction.txid_bytes(tx)
+      {:ok, tx} = BitcoinKernel.Transaction.new(raw_bytes)
+      {:ok, 2} = BitcoinKernel.Transaction.count_inputs(tx)
+      {:ok, txid_bytes} = BitcoinKernel.Transaction.txid_bytes(tx)
   """
 
-  alias ExBitcoinkernel.Nif
+  alias BitcoinKernel.Nif
 
   @type t :: reference()
 

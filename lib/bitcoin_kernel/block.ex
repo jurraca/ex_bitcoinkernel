@@ -1,4 +1,4 @@
-defmodule ExBitcoinkernel.Block do
+defmodule BitcoinKernel.Block do
   @moduledoc """
   Parse and inspect Bitcoin blocks.
 
@@ -7,12 +7,12 @@ defmodule ExBitcoinkernel.Block do
 
   ## Examples
 
-      {:ok, block} = ExBitcoinkernel.Block.new(raw_block_bytes)
-      {:ok, 1} = ExBitcoinkernel.Block.count_transactions(block)
-      {:ok, header} = ExBitcoinkernel.Block.get_header(block)
+      {:ok, block} = BitcoinKernel.Block.new(raw_block_bytes)
+      {:ok, 1} = BitcoinKernel.Block.count_transactions(block)
+      {:ok, header} = BitcoinKernel.Block.get_header(block)
   """
 
-  alias ExBitcoinkernel.Nif
+  alias BitcoinKernel.Nif
 
   @type t :: reference()
 
@@ -53,7 +53,7 @@ defmodule ExBitcoinkernel.Block do
   Validate a block against consensus rules.
 
   Returns `:ok` if the block passes, or `{:error, reason}` if validation fails.
-  Use `ExBitcoinkernel.BlockCheckFlags` for the flags parameter.
+  Use `BitcoinKernel.BlockCheckFlags` for the flags parameter.
   """
   @spec check(t(), reference(), non_neg_integer(), reference()) :: :ok | {:error, atom()}
   defdelegate check(block, consensus_params, flags, validation_state),

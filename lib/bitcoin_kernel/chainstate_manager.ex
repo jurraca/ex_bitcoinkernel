@@ -1,4 +1,4 @@
-defmodule ExBitcoinkernel.ChainstateManager do
+defmodule BitcoinKernel.ChainstateManager do
   @moduledoc """
   Chainstate manager — the central object for block validation and chain traversal.
 
@@ -7,7 +7,7 @@ defmodule ExBitcoinkernel.ChainstateManager do
 
   ## Examples
 
-      alias ExBitcoinkernel.{Context, ChainstateManager}
+      alias BitcoinKernel.{Context, ChainstateManager}
 
       {:ok, ctx} = Context.new(:regtest)
       {:ok, chainman} = ChainstateManager.new(ctx, "/tmp/data", "/tmp/blocks")
@@ -17,11 +17,11 @@ defmodule ExBitcoinkernel.ChainstateManager do
       {:ok, height} = ChainstateManager.chain_height(chain)
 
       # Process a block
-      {:ok, block} = ExBitcoinkernel.Block.new(raw_block_bytes)
+      {:ok, block} = BitcoinKernel.Block.new(raw_block_bytes)
       {:ok, :new} = ChainstateManager.process_block(chainman, block)
   """
 
-  alias ExBitcoinkernel.Nif
+  alias BitcoinKernel.Nif
 
   @type t :: reference()
   @type chain :: reference()
@@ -31,7 +31,7 @@ defmodule ExBitcoinkernel.ChainstateManager do
 
   ## Parameters
 
-  - `context` — A kernel context (from `ExBitcoinkernel.Context.new/1`)
+  - `context` — A kernel context (from `BitcoinKernel.Context.new/1`)
   - `data_dir` — Path to the chainstate data directory
   - `blocks_dir` — Path to the blocks directory
   - `opts` — Keyword options:

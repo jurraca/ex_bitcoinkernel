@@ -1,4 +1,4 @@
-defmodule ExBitcoinkernel.ScriptFlags do
+defmodule BitcoinKernel.ScriptFlags do
   @moduledoc """
   Script verification flag constants.
 
