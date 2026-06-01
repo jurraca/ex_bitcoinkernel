@@ -4,6 +4,7 @@ defmodule BitcoinKernel.Transaction.Output do
   """
 
   alias BitcoinKernel.Nif
+  alias BitcoinKernel.Script
 
   defstruct [:ref]
 
@@ -23,7 +24,13 @@ defmodule BitcoinKernel.Transaction.Output do
   def amount(_), do: {:error, :invalid_transaction_output}
 
   @doc "Get the script pubkey resource from this transaction output."
-  @spec script_pubkey(t()) :: {:ok, reference()} | {:error, atom()}
-  def script_pubkey(%__MODULE__{ref: ref}), do: Nif.nif_transaction_output_get_script_pubkey(ref)
+  @spec script_pubkey(t()) :: {:ok, Script.t()} | {:error, atom()}
+  def script_pubkey(%__MODULE__{ref: ref}) do
+    case Nif.nif_transaction_output_get_script_pubkey(ref) do
+      {:ok, script_ref} -> {:ok, Script.wrap(script_ref)}
+      {:error, reason} -> {:error, reason}
+    end
+  end
+
   def script_pubkey(_), do: {:error, :invalid_transaction_output}
 end

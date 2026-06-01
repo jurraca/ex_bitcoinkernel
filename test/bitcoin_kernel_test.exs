@@ -298,7 +298,7 @@ defmodule BitcoinKernelTest do
 
       assert {:ok, %Transaction.Output{} = output} = Transaction.output(tx, 0)
       assert {:ok, 5_000_000_000} = Transaction.Output.amount(output)
-      assert {:ok, script} = Transaction.Output.script_pubkey(output)
+      assert {:ok, %Script{} = script} = Transaction.Output.script_pubkey(output)
       assert {:ok, script_bytes} = Script.to_bytes(script)
       assert byte_size(script_bytes) == 67
     end
@@ -354,6 +354,118 @@ defmodule BitcoinKernelTest do
     test "Transaction.Txid rejects invalid wrapper inputs" do
       assert {:error, :invalid_txid} = Transaction.Txid.to_bytes(:bad)
       assert {:error, :invalid_txid} = Transaction.Txid.equals?(:bad, :also_bad)
+    end
+  end
+
+  describe "Script typed wrapper interfaces" do
+    test "Script.new/1 returns a Script wrapper and roundtrips bytes" do
+      {:ok, tx} = coinbase_tx()
+      {:ok, output} = Transaction.output(tx, 0)
+      {:ok, script} = Transaction.Output.script_pubkey(output)
+      {:ok, script_bytes} = Script.to_bytes(script)
+
+      assert {:ok, %Script{} = parsed_script} = Script.new(script_bytes)
+      assert {:ok, ^script_bytes} = Script.to_bytes(parsed_script)
+    end
+
+    test "Transaction.Output.script_pubkey/1 returns a Script wrapper" do
+      {:ok, tx} = coinbase_tx()
+      {:ok, output} = Transaction.output(tx, 0)
+
+      assert {:ok, %Script{} = script} = Transaction.Output.script_pubkey(output)
+      assert {:ok, bytes} = Script.to_bytes(script)
+      assert byte_size(bytes) == 67
+    end
+
+    test "Script.precompute/2 accepts typed Transaction and Output wrappers" do
+      {:ok, tx} = coinbase_tx()
+      {:ok, output} = Transaction.output(tx, 0)
+
+      assert {:ok, precomputed} = Script.precompute(tx, [output])
+      assert is_reference(precomputed)
+    end
+
+    test "Script.verify_with_precomputed/6 validates typed script and transaction arguments before NIF call" do
+      {:ok, tx} = coinbase_tx()
+      {:ok, output} = Transaction.output(tx, 0)
+      {:ok, script} = Transaction.Output.script_pubkey(output)
+      {:ok, precomputed} = Script.precompute(tx, [output])
+      {:ok, amount} = Transaction.Output.amount(output)
+
+      assert {:error, reason} =
+               Script.verify_with_precomputed(
+                 script,
+                 amount,
+                 tx,
+                 precomputed,
+                 0,
+                 ScriptFlags.all_pre_taproot()
+               )
+
+      assert reason in [:invalid_script, :invalid_flags_combination, :spent_outputs_required]
+    end
+  end
+
+  describe "Script typed wrapper validation" do
+    test "Script rejects invalid creation and serialization inputs" do
+      assert {:error, :invalid_script_pubkey_bytes} = Script.new(:bad)
+      assert {:error, :invalid_script} = Script.to_bytes(:bad)
+    end
+
+    test "Script.precompute/2 rejects invalid transaction and spent outputs before NIF badarg paths" do
+      {:ok, tx} = coinbase_tx()
+      {:ok, output} = Transaction.output(tx, 0)
+
+      assert {:error, :invalid_transaction} = Script.precompute(:bad, [output])
+      assert {:error, :invalid_spent_outputs} = Script.precompute(tx, :bad)
+      assert {:error, :invalid_transaction_output} = Script.precompute(tx, [:bad])
+    end
+
+    test "Script.verify/6 rejects invalid typed wrapper arguments before NIF badarg paths" do
+      {:ok, tx} = coinbase_tx()
+      {:ok, output} = Transaction.output(tx, 0)
+      {:ok, script} = Transaction.Output.script_pubkey(output)
+      {:ok, amount} = Transaction.Output.amount(output)
+
+      assert {:error, :invalid_script} =
+               Script.verify(:bad, amount, tx, [output], 0, ScriptFlags.all_pre_taproot())
+
+      assert {:error, :invalid_transaction} =
+               Script.verify(script, amount, :bad, [output], 0, ScriptFlags.all_pre_taproot())
+
+      assert {:error, :invalid_spent_outputs} =
+               Script.verify(script, amount, tx, :bad, 0, ScriptFlags.all_pre_taproot())
+
+      assert {:error, :invalid_transaction_output} =
+               Script.verify(script, amount, tx, [:bad], 0, ScriptFlags.all_pre_taproot())
+    end
+
+    test "Script.verify_with_precomputed/6 rejects invalid typed wrapper arguments before NIF badarg paths" do
+      {:ok, tx} = coinbase_tx()
+      {:ok, output} = Transaction.output(tx, 0)
+      {:ok, script} = Transaction.Output.script_pubkey(output)
+      {:ok, precomputed} = Script.precompute(tx, [output])
+      {:ok, amount} = Transaction.Output.amount(output)
+
+      assert {:error, :invalid_script} =
+               Script.verify_with_precomputed(
+                 :bad,
+                 amount,
+                 tx,
+                 precomputed,
+                 0,
+                 ScriptFlags.all_pre_taproot()
+               )
+
+      assert {:error, :invalid_transaction} =
+               Script.verify_with_precomputed(
+                 script,
+                 amount,
+                 :bad,
+                 precomputed,
+                 0,
+                 ScriptFlags.all_pre_taproot()
+               )
     end
   end
 
