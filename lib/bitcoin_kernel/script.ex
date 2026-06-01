@@ -15,7 +15,7 @@ defmodule BitcoinKernel.Script do
 
       # Get the output being spent
       {:ok, prev_tx} = Transaction.new(prev_tx_bytes)
-      {:ok, output} = Transaction.get_output(prev_tx, 0)
+      {:ok, output} = Transaction.output(prev_tx, 0)
 
       # Verify the script
       {:ok, script} = Script.new(script_pubkey_bytes)
@@ -24,6 +24,8 @@ defmodule BitcoinKernel.Script do
 
   alias BitcoinKernel.Nif
   alias BitcoinKernel.ScriptFlags
+  alias BitcoinKernel.Transaction
+  alias BitcoinKernel.Transaction.Output
 
   @type t :: reference()
 
@@ -54,13 +56,23 @@ defmodule BitcoinKernel.Script do
   - `{:error, :invalid_flags_combination}` — Invalid flag combination
   - `{:error, :spent_outputs_required}` — Taproot requires spent outputs
   """
-  @spec verify(t(), integer(), reference(), [reference()], non_neg_integer(), non_neg_integer()) ::
+  @spec verify(
+          t(),
+          integer(),
+          Transaction.t(),
+          [Output.t()],
+          non_neg_integer(),
+          non_neg_integer()
+        ) ::
           :ok | {:error, atom()}
   def verify(script, amount, tx, spent_outputs, input_index, flags \\ nil) do
     flags = flags || ScriptFlags.all()
 
-    with {:ok, precomputed} <- Nif.nif_precomputed_transaction_data_create(tx, spent_outputs) do
-      Nif.nif_script_pubkey_verify(script, amount, tx, precomputed, input_index, flags)
+    with {:ok, tx_ref} <- unwrap_tx(tx),
+         {:ok, spent_output_refs} <- unwrap_outputs(spent_outputs),
+         {:ok, precomputed} <-
+           Nif.nif_precomputed_transaction_data_create(tx_ref, spent_output_refs) do
+      Nif.nif_script_pubkey_verify(script, amount, tx_ref, precomputed, input_index, flags)
     end
   end
 
@@ -70,8 +82,13 @@ defmodule BitcoinKernel.Script do
   When verifying multiple inputs of the same transaction, create the
   precomputed data once and reuse it for each input verification.
   """
-  @spec precompute(reference(), [reference()]) :: {:ok, reference()} | {:error, atom()}
-  defdelegate precompute(tx, spent_outputs), to: Nif, as: :nif_precomputed_transaction_data_create
+  @spec precompute(Transaction.t(), [Output.t()]) :: {:ok, reference()} | {:error, atom()}
+  def precompute(tx, spent_outputs) do
+    with {:ok, tx_ref} <- unwrap_tx(tx),
+         {:ok, spent_output_refs} <- unwrap_outputs(spent_outputs) do
+      Nif.nif_precomputed_transaction_data_create(tx_ref, spent_output_refs)
+    end
+  end
 
   @doc """
   Verify a script with pre-computed transaction data (for batch verification).
@@ -79,7 +96,7 @@ defmodule BitcoinKernel.Script do
   @spec verify_with_precomputed(
           t(),
           integer(),
-          reference(),
+          Transaction.t(),
           reference(),
           non_neg_integer(),
           non_neg_integer()
@@ -87,6 +104,25 @@ defmodule BitcoinKernel.Script do
           :ok | {:error, atom()}
   def verify_with_precomputed(script, amount, tx, precomputed, input_index, flags \\ nil) do
     flags = flags || ScriptFlags.all()
-    Nif.nif_script_pubkey_verify(script, amount, tx, precomputed, input_index, flags)
+
+    with {:ok, tx_ref} <- unwrap_tx(tx) do
+      Nif.nif_script_pubkey_verify(script, amount, tx_ref, precomputed, input_index, flags)
+    end
   end
+
+  defp unwrap_tx(%Transaction{} = tx), do: {:ok, Transaction.unwrap(tx)}
+  defp unwrap_tx(_), do: {:error, :invalid_transaction}
+
+  defp unwrap_outputs(outputs) when is_list(outputs) do
+    Enum.reduce_while(outputs, {:ok, []}, fn
+      %Output{} = output, {:ok, acc} -> {:cont, {:ok, [Output.unwrap(output) | acc]}}
+      _, _ -> {:halt, {:error, :invalid_transaction_output}}
+    end)
+    |> case do
+      {:ok, refs} -> {:ok, Enum.reverse(refs)}
+      error -> error
+    end
+  end
+
+  defp unwrap_outputs(_), do: {:error, :invalid_spent_outputs}
 end

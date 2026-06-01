@@ -7,17 +7,35 @@ defmodule BitcoinKernel.Transaction.Outpoint do
   index within that transaction.
   """
 
-  alias BitcoinKernel.{Nif, Txid}
+  alias BitcoinKernel.Nif
+  alias BitcoinKernel.Transaction.Txid
 
-  @type t :: reference()
+  defstruct [:ref]
+
+  @opaque t :: %__MODULE__{ref: reference()}
+
+  @doc false
+  @spec wrap(reference()) :: t()
+  def wrap(ref) when is_reference(ref), do: %__MODULE__{ref: ref}
+
+  @doc false
+  @spec unwrap(t()) :: reference()
+  def unwrap(%__MODULE__{ref: ref}), do: ref
 
   @doc "Get the previous output index referenced by this outpoint."
   @spec index(t()) :: {:ok, non_neg_integer()} | {:error, atom()}
-  defdelegate index(outpoint), to: Nif, as: :nif_transaction_outpoint_get_index
+  def index(%__MODULE__{ref: ref}), do: Nif.nif_transaction_outpoint_get_index(ref)
+  def index(_), do: {:error, :invalid_transaction_outpoint}
 
   @doc "Get the previous transaction txid referenced by this outpoint."
   @spec txid(t()) :: {:ok, Txid.t()} | {:error, atom()}
-  defdelegate txid(outpoint), to: Nif, as: :nif_transaction_outpoint_get_txid
+  def txid(%__MODULE__{ref: ref}) do
+    with {:ok, txid_ref} <- Nif.nif_transaction_outpoint_get_txid(ref) do
+      {:ok, Txid.wrap(txid_ref)}
+    end
+  end
+
+  def txid(_), do: {:error, :invalid_transaction_outpoint}
 
   @doc "Get the previous transaction txid bytes referenced by this outpoint."
   @spec txid_bytes(t()) :: {:ok, binary()} | {:error, atom()}
@@ -25,6 +43,15 @@ defmodule BitcoinKernel.Transaction.Outpoint do
     with {:ok, txid} <- txid(outpoint),
          {:ok, bytes} <- Txid.to_bytes(txid) do
       {:ok, bytes}
+    end
+  end
+
+  @doc "Return this outpoint as `{txid_bytes, vout}`."
+  @spec to_tuple(t()) :: {:ok, {binary(), non_neg_integer()}} | {:error, atom()}
+  def to_tuple(outpoint) do
+    with {:ok, txid_bytes} <- txid_bytes(outpoint),
+         {:ok, vout} <- index(outpoint) do
+      {:ok, {txid_bytes, vout}}
     end
   end
 end

@@ -17,6 +17,13 @@ defmodule BitcoinKernelTest do
 
   defp genesis_bytes, do: Base.decode16!(@genesis_hex, case: :lower)
 
+  defp coinbase_tx do
+    case Block.new(genesis_bytes()) do
+      {:ok, block} -> Block.get_transaction(block, 0)
+      {:error, reason} -> {:error, reason}
+    end
+  end
+
   describe "Context" do
     test "creates context with each chain type" do
       for chain_type <- [:mainnet, :testnet, :testnet4, :signet, :regtest] do
@@ -164,15 +171,15 @@ defmodule BitcoinKernelTest do
     test "get output value" do
       {:ok, block} = Block.new(genesis_bytes())
       {:ok, tx} = Block.get_transaction(block, 0)
-      {:ok, output} = Transaction.get_output(tx, 0)
-      assert {:ok, 5_000_000_000} = Transaction.output_value(output)
+      {:ok, output} = Transaction.output(tx, 0)
+      assert {:ok, 5_000_000_000} = Transaction.Output.amount(output)
     end
 
     test "get script pubkey" do
       {:ok, block} = Block.new(genesis_bytes())
       {:ok, tx} = Block.get_transaction(block, 0)
-      {:ok, output} = Transaction.get_output(tx, 0)
-      {:ok, spk} = Transaction.output_script_pubkey(output)
+      {:ok, output} = Transaction.output(tx, 0)
+      {:ok, spk} = Transaction.Output.script_pubkey(output)
       {:ok, spk_bytes} = Script.to_bytes(spk)
       # Genesis coinbase output is a P2PK script (65-byte pubkey)
       assert byte_size(spk_bytes) == 67
@@ -213,9 +220,140 @@ defmodule BitcoinKernelTest do
     test "equality" do
       {:ok, block} = Block.new(genesis_bytes())
       {:ok, tx} = Block.get_transaction(block, 0)
-      {:ok, txid1} = Nif.nif_transaction_get_txid(tx)
-      {:ok, txid2} = Nif.nif_transaction_get_txid(tx)
-      assert Nif.nif_txid_equals(txid1, txid2) == true
+      {:ok, txid1} = Transaction.txid(tx)
+      {:ok, txid2} = Transaction.txid(tx)
+      assert Transaction.Txid.equals?(txid1, txid2) == true
+    end
+  end
+
+  describe "Transaction typed wrapper interfaces" do
+    test "Block.get_transaction/2 returns a Transaction wrapper" do
+      {:ok, block} = Block.new(genesis_bytes())
+
+      assert {:ok, %Transaction{} = tx} = Block.get_transaction(block, 0)
+      assert {:ok, 1} = Transaction.count_inputs(tx)
+    end
+
+    test "Transaction.new/1 returns a Transaction wrapper" do
+      {:ok, tx} = coinbase_tx()
+      {:ok, bytes} = Transaction.to_bytes(tx)
+
+      assert {:ok, %Transaction{} = parsed} = Transaction.new(bytes)
+      assert {:ok, 1} = Transaction.count_inputs(parsed)
+    end
+
+    test "txid functions return and consume Transaction.Txid wrappers" do
+      {:ok, tx} = coinbase_tx()
+
+      assert {:ok, %Transaction.Txid{} = txid1} = Transaction.txid(tx)
+      assert {:ok, %Transaction.Txid{} = txid2} = Transaction.txid(tx)
+      assert Transaction.Txid.equals?(txid1, txid2) == true
+      assert {:ok, bytes} = Transaction.Txid.to_bytes(txid1)
+      assert byte_size(bytes) == 32
+      assert {:ok, ^bytes} = Transaction.txid_bytes(tx)
+    end
+
+    test "input functions return and consume Transaction.Input wrappers" do
+      {:ok, tx} = coinbase_tx()
+
+      assert {:ok, %Transaction.Input{} = input} = Transaction.input(tx, 0)
+      assert {:ok, sequence} = Transaction.Input.sequence(input)
+      assert is_integer(sequence)
+      assert sequence >= 0
+    end
+
+    test "input outpoint functions return and consume Transaction.Outpoint wrappers" do
+      {:ok, tx} = coinbase_tx()
+      {:ok, input} = Transaction.input(tx, 0)
+
+      assert {:ok, %Transaction.Outpoint{} = outpoint} = Transaction.Input.outpoint(input)
+      assert {:ok, %Transaction.Txid{} = prev_txid} = Transaction.Outpoint.txid(outpoint)
+      assert {:ok, prev_txid_bytes} = Transaction.Txid.to_bytes(prev_txid)
+      assert byte_size(prev_txid_bytes) == 32
+      assert {:ok, ^prev_txid_bytes} = Transaction.Outpoint.txid_bytes(outpoint)
+      assert {:ok, vout} = Transaction.Outpoint.index(outpoint)
+      assert is_integer(vout)
+      assert vout >= 0
+    end
+
+    test "coinbase previous outpoint exposes null txid and max output index" do
+      {:ok, tx} = coinbase_tx()
+
+      assert {:ok, {prev_txid_bytes, vout}} = Transaction.previous_outpoint(tx, 0)
+      assert prev_txid_bytes == <<0::256>>
+      assert vout == 0xFFFF_FFFF
+    end
+
+    test "Transaction.Outpoint.to_tuple/1 matches Transaction.previous_outpoint/2" do
+      {:ok, tx} = coinbase_tx()
+      {:ok, input} = Transaction.input(tx, 0)
+      {:ok, outpoint} = Transaction.Input.outpoint(input)
+
+      assert {:ok, tuple} = Transaction.Outpoint.to_tuple(outpoint)
+      assert {:ok, ^tuple} = Transaction.previous_outpoint(tx, 0)
+    end
+
+    test "output functions return and consume Transaction.Output wrappers" do
+      {:ok, tx} = coinbase_tx()
+
+      assert {:ok, %Transaction.Output{} = output} = Transaction.output(tx, 0)
+      assert {:ok, 5_000_000_000} = Transaction.Output.amount(output)
+      assert {:ok, script} = Transaction.Output.script_pubkey(output)
+      assert {:ok, script_bytes} = Script.to_bytes(script)
+      assert byte_size(script_bytes) == 67
+    end
+  end
+
+  describe "Transaction typed wrapper validation" do
+    test "Transaction rejects invalid wrapper inputs without entering NIF badarg paths" do
+      assert {:error, :invalid_transaction} = Transaction.to_bytes(:bad)
+      assert {:error, :invalid_transaction} = Transaction.txid(:bad)
+      assert {:error, :invalid_transaction} = Transaction.count_inputs(:bad)
+      assert {:error, :invalid_transaction} = Transaction.count_outputs(:bad)
+      assert {:error, :invalid_transaction} = Transaction.locktime(:bad)
+      assert {:error, :invalid_transaction} = Transaction.output(:bad, 0)
+      assert {:error, :invalid_transaction} = Transaction.input(:bad, 0)
+    end
+
+    test "Transaction rejects invalid indexes before calling NIFs" do
+      {:ok, tx} = coinbase_tx()
+
+      assert {:error, :invalid_output_index} = Transaction.output(tx, -1)
+      assert {:error, :invalid_output_index} = Transaction.output(tx, :zero)
+      assert {:error, :invalid_input_index} = Transaction.input(tx, -1)
+      assert {:error, :invalid_input_index} = Transaction.input(tx, :zero)
+    end
+
+    test "Transaction still propagates NIF range errors for non-negative out-of-range indexes" do
+      {:ok, tx} = coinbase_tx()
+
+      assert {:error, :index_out_of_bounds} = Transaction.output(tx, 1)
+      assert {:error, :index_out_of_bounds} = Transaction.input(tx, 1)
+      assert {:error, :index_out_of_bounds} = Transaction.previous_outpoint(tx, 1)
+    end
+
+    test "Transaction.Input rejects invalid wrapper inputs" do
+      assert {:error, :invalid_transaction_input} = Transaction.Input.outpoint(:bad)
+      assert {:error, :invalid_transaction_input} = Transaction.Input.sequence(:bad)
+    end
+
+    test "Transaction.Output rejects invalid wrapper inputs" do
+      assert {:error, :invalid_transaction_output} = Transaction.Output.amount(:bad)
+
+      assert {:error, :invalid_transaction_output} =
+               Transaction.Output.script_pubkey(:bad)
+    end
+
+    test "Transaction.Outpoint rejects invalid wrapper inputs" do
+      assert {:error, :invalid_transaction_outpoint} = Transaction.Outpoint.index(:bad)
+      assert {:error, :invalid_transaction_outpoint} = Transaction.Outpoint.txid(:bad)
+      assert {:error, :invalid_transaction_outpoint} = Transaction.Outpoint.txid_bytes(:bad)
+      assert {:error, :invalid_transaction_outpoint} = Transaction.Outpoint.to_tuple(:bad)
+    end
+
+    test "Transaction.Txid rejects invalid wrapper inputs" do
+      assert {:error, :invalid_txid} = Transaction.Txid.to_bytes(:bad)
+      assert {:error, :invalid_txid} = Transaction.Txid.equals?(:bad, :also_bad)
     end
   end
 

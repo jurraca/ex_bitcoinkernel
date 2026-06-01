@@ -13,6 +13,7 @@ defmodule BitcoinKernel.Block do
   """
 
   alias BitcoinKernel.Nif
+  alias BitcoinKernel.Transaction
 
   @type t :: reference()
 
@@ -46,8 +47,13 @@ defmodule BitcoinKernel.Block do
   defdelegate count_transactions(block), to: Nif, as: :nif_block_count_transactions
 
   @doc "Get a transaction at the given index."
-  @spec get_transaction(t(), non_neg_integer()) :: {:ok, reference()} | {:error, atom()}
-  defdelegate get_transaction(block, index), to: Nif, as: :nif_block_get_transaction_at
+  @spec get_transaction(t(), non_neg_integer()) :: {:ok, Transaction.t()} | {:error, atom()}
+  def get_transaction(block, index) do
+    case Nif.nif_block_get_transaction_at(block, index) do
+      {:ok, tx_ref} -> {:ok, Transaction.wrap(tx_ref)}
+      {:error, reason} -> {:error, reason}
+    end
+  end
 
   @doc """
   Validate a block against consensus rules.

@@ -5,6 +5,10 @@ defmodule BitcoinKernel.Transaction do
   Transactions are created from raw serialized bytes and provide access
   to inputs, outputs, txid, and locktime.
 
+  This module exposes a typed Elixir wrapper around a native libbitcoinkernel
+  transaction resource. The transaction remains owned by the NIF layer; use
+  `to_bytes/1` when you need the serialized transaction bytes.
+
   ## Examples
 
       {:ok, tx} = BitcoinKernel.Transaction.new(raw_bytes)
@@ -12,55 +16,86 @@ defmodule BitcoinKernel.Transaction do
       {:ok, txid_bytes} = BitcoinKernel.Transaction.txid_bytes(tx)
   """
 
-  alias BitcoinKernel.{Nif, Txid}
-  alias BitcoinKernel.Transaction.Outpoint
+  alias BitcoinKernel.Nif
+  alias BitcoinKernel.Transaction.{Input, Output, Outpoint, Txid}
 
-  @type t :: reference()
+  defstruct [:ref]
+
+  @opaque t :: %__MODULE__{ref: reference()}
+
+  @doc false
+  @spec wrap(reference()) :: t()
+  def wrap(ref) when is_reference(ref), do: %__MODULE__{ref: ref}
+
+  @doc false
+  @spec unwrap(t()) :: reference()
+  def unwrap(%__MODULE__{ref: ref}), do: ref
 
   @doc "Create a transaction from raw serialized bytes."
   @spec new(binary()) :: {:ok, t()} | {:error, atom()}
-  defdelegate new(raw_bytes), to: Nif, as: :nif_transaction_create
+  def new(raw_bytes) when is_binary(raw_bytes) do
+    with {:ok, ref} <- Nif.nif_transaction_create(raw_bytes) do
+      {:ok, wrap(ref)}
+    end
+  end
+
+  def new(_), do: {:error, :invalid_transaction_bytes}
 
   @doc "Serialize a transaction to bytes."
   @spec to_bytes(t()) :: {:ok, binary()} | {:error, atom()}
-  defdelegate to_bytes(tx), to: Nif, as: :nif_transaction_to_bytes
+  def to_bytes(%__MODULE__{ref: ref}), do: Nif.nif_transaction_to_bytes(ref)
+  def to_bytes(_), do: {:error, :invalid_transaction}
 
-  @doc "Get the txid as a resource reference."
-  @spec get_txid(t()) :: {:ok, reference()} | {:error, atom()}
-  defdelegate get_txid(tx), to: Nif, as: :nif_transaction_get_txid
+  @doc "Get the txid as a resource."
+  @spec txid(t()) :: {:ok, Txid.t()} | {:error, atom()}
+  def txid(%__MODULE__{ref: ref}) do
+    with {:ok, txid_ref} <- Nif.nif_transaction_get_txid(ref) do
+      {:ok, Txid.wrap(txid_ref)}
+    end
+  end
+
+  def txid(_), do: {:error, :invalid_transaction}
 
   @doc "Get the txid as a 32-byte binary."
   @spec txid_bytes(t()) :: {:ok, binary()} | {:error, atom()}
   def txid_bytes(tx) do
-    with {:ok, txid_ref} <- get_txid(tx),
-         {:ok, bytes} <- Txid.to_bytes(txid_ref) do
+    with {:ok, txid} <- txid(tx),
+         {:ok, bytes} <- Txid.to_bytes(txid) do
       {:ok, bytes}
     end
   end
 
   @doc "Count the number of inputs."
   @spec count_inputs(t()) :: {:ok, non_neg_integer()} | {:error, atom()}
-  defdelegate count_inputs(tx), to: Nif, as: :nif_transaction_count_inputs
+  def count_inputs(%__MODULE__{ref: ref}), do: Nif.nif_transaction_count_inputs(ref)
+  def count_inputs(_), do: {:error, :invalid_transaction}
 
   @doc "Count the number of outputs."
   @spec count_outputs(t()) :: {:ok, non_neg_integer()} | {:error, atom()}
-  defdelegate count_outputs(tx), to: Nif, as: :nif_transaction_count_outputs
+  def count_outputs(%__MODULE__{ref: ref}), do: Nif.nif_transaction_count_outputs(ref)
+  def count_outputs(_), do: {:error, :invalid_transaction}
 
   @doc "Get an output at the given index."
-  @spec get_output(t(), non_neg_integer()) :: {:ok, reference()} | {:error, atom()}
-  defdelegate get_output(tx, index), to: Nif, as: :nif_transaction_get_output_at
+  @spec output(t(), non_neg_integer()) :: {:ok, Output.t()} | {:error, atom()}
+  def output(%__MODULE__{ref: ref}, index) when is_integer(index) and index >= 0 do
+    with {:ok, output_ref} <- Nif.nif_transaction_get_output_at(ref, index) do
+      {:ok, Output.wrap(output_ref)}
+    end
+  end
+
+  def output(%__MODULE__{}, _), do: {:error, :invalid_output_index}
+  def output(_, _), do: {:error, :invalid_transaction}
 
   @doc "Get an input at the given index."
-  @spec get_input(t(), non_neg_integer()) :: {:ok, reference()} | {:error, atom()}
-  defdelegate get_input(tx, index), to: Nif, as: :nif_transaction_get_input_at
+  @spec input(t(), non_neg_integer()) :: {:ok, Input.t()} | {:error, atom()}
+  def input(%__MODULE__{ref: ref}, index) when is_integer(index) and index >= 0 do
+    with {:ok, input_ref} <- Nif.nif_transaction_get_input_at(ref, index) do
+      {:ok, Input.wrap(input_ref)}
+    end
+  end
 
-  @doc "Get the previous outpoint referenced by a transaction input."
-  @spec input_outpoint(reference()) :: {:ok, Outpoint.t()} | {:error, atom()}
-  defdelegate input_outpoint(input), to: Nif, as: :nif_transaction_input_get_outpoint
-
-  @doc "Get the sequence number from a transaction input."
-  @spec input_sequence(reference()) :: {:ok, non_neg_integer()} | {:error, atom()}
-  defdelegate input_sequence(input), to: Nif, as: :nif_transaction_input_get_sequence
+  def input(%__MODULE__{}, _), do: {:error, :invalid_input_index}
+  def input(_, _), do: {:error, :invalid_transaction}
 
   @doc """
   Get the previous outpoint for the input at `input_index`.
@@ -70,26 +105,16 @@ defmodule BitcoinKernel.Transaction do
   """
   @spec previous_outpoint(t(), non_neg_integer()) ::
           {:ok, {binary(), non_neg_integer()}} | {:error, atom()}
-  def previous_outpoint(tx, input_index) when is_integer(input_index) and input_index >= 0 do
-    with {:ok, input} <- get_input(tx, input_index),
-         {:ok, outpoint} <- input_outpoint(input),
-         {:ok, txid_bytes} <- Outpoint.txid_bytes(outpoint),
-         {:ok, vout} <- Outpoint.index(outpoint) do
-      {:ok, {txid_bytes, vout}}
+  def previous_outpoint(tx, input_index) do
+    with {:ok, input} <- input(tx, input_index),
+         {:ok, outpoint} <- Input.outpoint(input),
+         {:ok, tuple} <- Outpoint.to_tuple(outpoint) do
+      {:ok, tuple}
     end
   end
 
-  def previous_outpoint(_tx, _input_index), do: {:error, :invalid_input_index}
-
   @doc "Get the locktime."
   @spec locktime(t()) :: {:ok, non_neg_integer()} | {:error, atom()}
-  defdelegate locktime(tx), to: Nif, as: :nif_transaction_get_locktime
-
-  @doc "Get the value (amount in satoshis) of a transaction output."
-  @spec output_value(reference()) :: {:ok, integer()} | {:error, atom()}
-  defdelegate output_value(output), to: Nif, as: :nif_transaction_output_get_amount
-
-  @doc "Get the script pubkey resource from a transaction output."
-  @spec output_script_pubkey(reference()) :: {:ok, reference()} | {:error, atom()}
-  defdelegate output_script_pubkey(output), to: Nif, as: :nif_transaction_output_get_script_pubkey
+  def locktime(%__MODULE__{ref: ref}), do: Nif.nif_transaction_get_locktime(ref)
+  def locktime(_), do: {:error, :invalid_transaction}
 end

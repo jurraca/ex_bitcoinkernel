@@ -30,7 +30,7 @@ defmodule BitcoinKernel do
 
   @type t :: reference()
 
-  alias BitcoinKernel.{Block, Context, ChainstateManager, Transaction, Script, Txid}
+  alias BitcoinKernel.{Block, Context, ChainstateManager, Transaction, Script}
 
   @doc """
   Verify that a transaction input spends a previous transaction output.
@@ -51,9 +51,9 @@ defmodule BitcoinKernel do
          {:ok, spending_tx} <- Transaction.new(spending_tx_bytes),
          {:ok, true} <-
            input_references_prevout?(spending_tx, spend_input_index, prev_tx, vout_index),
-         {:ok, prev_out} <- Transaction.get_output(prev_tx, vout_index),
-         {:ok, script} <- Transaction.output_script_pubkey(prev_out),
-         {:ok, amount} <- Transaction.output_value(prev_out) do
+         {:ok, prev_out} <- Transaction.output(prev_tx, vout_index),
+         {:ok, script} <- Transaction.Output.script_pubkey(prev_out),
+         {:ok, amount} <- Transaction.Output.amount(prev_out) do
       Script.verify(script, amount, spending_tx, [prev_out], spend_input_index)
     else
       {:ok, false} -> {:error, :outpoint_mismatch}
@@ -66,18 +66,18 @@ defmodule BitcoinKernel do
   end
 
   defp input_references_prevout?(spending_tx, input_index, prev_tx, prev_vout) do
-    with {:ok, input} <- Transaction.get_input(spending_tx, input_index),
-         {:ok, outpoint} <- Transaction.input_outpoint(input),
+    with {:ok, input} <- Transaction.input(spending_tx, input_index),
+         {:ok, outpoint} <- Transaction.Input.outpoint(input),
          {:ok, outpoint_txid} <- Transaction.Outpoint.txid(outpoint),
          {:ok, outpoint_vout} <- Transaction.Outpoint.index(outpoint),
-         {:ok, prev_txid} <- Transaction.get_txid(prev_tx),
+         {:ok, prev_txid} <- Transaction.txid(prev_tx),
          {:ok, txids_equal?} <- txid_equals(outpoint_txid, prev_txid) do
       {:ok, txids_equal? and outpoint_vout == prev_vout}
     end
   end
 
   defp txid_equals(txid1, txid2) do
-    case Txid.equals?(txid1, txid2) do
+    case Transaction.Txid.equals?(txid1, txid2) do
       value when is_boolean(value) -> {:ok, value}
       {:error, reason} -> {:error, reason}
     end
@@ -146,12 +146,12 @@ defmodule BitcoinKernel do
   @doc """
   Serialize the script pubkey from a transaction output resource.
 
-  This is a convenience wrapper around `BitcoinKernel.Transaction.output_script_pubkey/1`
-  followed by `BitcoinKernel.Script.to_bytes/1`.
+  This is a convenience wrapper around `BitcoinKernel.Transaction.Output.script_pubkey/1` followed by
+  `BitcoinKernel.Script.to_bytes/1`.
   """
   @spec get_output_script_bytes(t()) :: {:ok, binary()} | {:error, atom()}
   def get_output_script_bytes(output) do
-    case Transaction.output_script_pubkey(output) do
+    case Transaction.Output.script_pubkey(output) do
       {:ok, output_script_pubkey} -> Script.to_bytes(output_script_pubkey)
       {:error, reason} -> {:error, reason}
     end
