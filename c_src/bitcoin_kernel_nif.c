@@ -805,6 +805,46 @@ static ERL_NIF_TERM nif_transaction_get_locktime(ErlNifEnv *env, int argc, const
     return OK_TUPLE(enif_make_uint(env, locktime));
 }
 
+
+/**
+ * transaction_output_create(script_pubkey, amount) -> {:ok, ref} | {:error, reason}
+ */
+static ERL_NIF_TERM nif_transaction_output_create(ErlNifEnv *env, int argc, const ERL_NIF_TERM argv[]) {
+    (void)argc;
+
+    nif_script_pubkey_t *script_res;
+    ErlNifSInt64 amount;
+
+    if (!enif_get_resource(env, argv[0], res_script_pubkey, (void **)&script_res)) {
+        return BADARG;
+    }
+    if (!enif_get_int64(env, argv[1], &amount)) {
+        return BADARG;
+    }
+    if (!script_res->ptr) {
+        return ERROR_TUPLE("null_resource");
+    }
+    if (amount < 0) {
+        return ERROR_TUPLE("invalid_amount");
+    }
+
+    btck_TransactionOutput *output = btck_transaction_output_create(
+        script_res->ptr,
+        (int64_t)amount
+    );
+    if (!output) {
+        return ERROR_TUPLE("transaction_output_creation_failed");
+    }
+
+    nif_transaction_output_t *res = enif_alloc_resource(
+        res_transaction_output,
+        sizeof(nif_transaction_output_t)
+    );
+    res->ptr = output;
+
+    return OK_TUPLE(make_resource_term(env, res));
+}
+
 /**
  * transaction_output_get_script_pubkey(output) -> {:ok, ref}
  */
@@ -1840,6 +1880,7 @@ static ErlNifFunc nif_funcs[] = {
     {"nif_transaction_outpoint_get_index", 1, nif_transaction_outpoint_get_index, 0},
     {"nif_transaction_outpoint_get_txid", 1, nif_transaction_outpoint_get_txid, 0},
     {"nif_transaction_get_locktime", 1, nif_transaction_get_locktime, 0},
+    {"nif_transaction_output_create", 2, nif_transaction_output_create, 0},
     {"nif_transaction_output_get_script_pubkey", 1, nif_transaction_output_get_script_pubkey, 0},
     {"nif_transaction_output_get_amount", 1, nif_transaction_output_get_amount, 0},
     {"nif_block_create", 1, nif_block_create, 0},

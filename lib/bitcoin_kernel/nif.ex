@@ -43,6 +43,10 @@ defmodule BitcoinKernel.Nif do
   def nif_transaction_outpoint_get_index(_outpoint), do: :erlang.nif_error(:nif_not_loaded)
   def nif_transaction_outpoint_get_txid(_outpoint), do: :erlang.nif_error(:nif_not_loaded)
   def nif_transaction_get_locktime(_tx), do: :erlang.nif_error(:nif_not_loaded)
+
+  def nif_transaction_output_create(_script_pubkey, _amount),
+    do: :erlang.nif_error(:nif_not_loaded)
+
   def nif_transaction_output_get_script_pubkey(_output), do: :erlang.nif_error(:nif_not_loaded)
   def nif_transaction_output_get_amount(_output), do: :erlang.nif_error(:nif_not_loaded)
   def nif_block_create(_raw_bytes), do: :erlang.nif_error(:nif_not_loaded)

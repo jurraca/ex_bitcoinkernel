@@ -396,6 +396,35 @@ defmodule BitcoinKernelTest do
       assert {:ok, script_bytes} = Script.to_bytes(script)
       assert byte_size(script_bytes) == 67
     end
+
+    test "Transaction.Output.new/2 creates outputs from external UTXO data" do
+      {:ok, tx} = coinbase_tx()
+      {:ok, original_output} = Transaction.output(tx, 0)
+      {:ok, original_script} = Transaction.Output.script_pubkey(original_output)
+      {:ok, original_script_bytes} = Script.to_bytes(original_script)
+      {:ok, original_amount} = Transaction.Output.amount(original_output)
+
+      assert {:ok, %Transaction.Output{} = output} =
+               Transaction.Output.new(original_script, original_amount)
+
+      assert {:ok, ^original_amount} = Transaction.Output.amount(output)
+      assert {:ok, %Script{} = script} = Transaction.Output.script_pubkey(output)
+      assert {:ok, ^original_script_bytes} = Script.to_bytes(script)
+    end
+
+    test "Transaction.Output.from_script_bytes/2 creates outputs from script bytes and amount" do
+      {:ok, tx} = coinbase_tx()
+      {:ok, original_output} = Transaction.output(tx, 0)
+      {:ok, original_script} = Transaction.Output.script_pubkey(original_output)
+      {:ok, script_bytes} = Script.to_bytes(original_script)
+
+      assert {:ok, %Transaction.Output{} = output} =
+               Transaction.Output.from_script_bytes(script_bytes, 42_000)
+
+      assert {:ok, 42_000} = Transaction.Output.amount(output)
+      assert {:ok, %Script{} = script} = Transaction.Output.script_pubkey(output)
+      assert {:ok, ^script_bytes} = Script.to_bytes(script)
+    end
   end
 
   describe "Transaction typed wrapper validation" do
@@ -436,6 +465,21 @@ defmodule BitcoinKernelTest do
 
       assert {:error, :invalid_transaction_output} =
                Transaction.Output.script_pubkey(:bad)
+    end
+
+    test "Transaction.Output constructors reject invalid script and amount inputs" do
+      {:ok, tx} = coinbase_tx()
+      {:ok, output} = Transaction.output(tx, 0)
+      {:ok, script} = Transaction.Output.script_pubkey(output)
+
+      assert {:error, :invalid_script} = Transaction.Output.new(:bad, 1)
+      assert {:error, :invalid_amount} = Transaction.Output.new(script, -1)
+      assert {:error, :invalid_amount} = Transaction.Output.new(script, :one)
+
+      assert {:error, :invalid_script_pubkey_bytes} =
+               Transaction.Output.from_script_bytes(:bad, 1)
+
+      assert {:error, :invalid_amount} = Transaction.Output.from_script_bytes(<<0x51>>, -1)
     end
 
     test "Transaction.Outpoint rejects invalid wrapper inputs" do
