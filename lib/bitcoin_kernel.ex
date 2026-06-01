@@ -139,8 +139,8 @@ defmodule BitcoinKernel do
   index is an integer but outside the block's transaction range, the underlying
   NIF returns `{:error, :index_out_of_bounds}`.
   """
-  @spec get_tx(t(), non_neg_integer()) :: {:ok, t()} | {:error, atom()}
-  def get_tx(block, index) when is_integer(index), do: Block.get_transaction(block, index)
+  @spec get_tx(t(), non_neg_integer()) :: {:ok, Transaction.t()} | {:error, atom()}
+  def get_tx(block, index) when is_integer(index), do: Block.transaction(block, index)
   def get_tx(_block, _index), do: {:error, :invalid_tx_index}
 
   @doc """

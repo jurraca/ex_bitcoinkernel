@@ -21,7 +21,7 @@ defmodule BitcoinKernel.ChainstateManager do
       {:ok, :new} = ChainstateManager.process_block(chainman, block)
   """
 
-  alias BitcoinKernel.Nif
+  alias BitcoinKernel.{Block, Nif}
 
   @type t :: reference()
   @type chain :: reference()
@@ -75,12 +75,21 @@ defmodule BitcoinKernel.ChainstateManager do
 
   This runs on a dirty IO scheduler.
   """
-  @spec process_block(t(), reference()) :: {:ok, :new | :duplicate} | {:error, atom()}
-  defdelegate process_block(chainman, block), to: Nif, as: :nif_chainstate_manager_process_block
+  @spec process_block(t(), Block.t()) :: {:ok, :new | :duplicate} | {:error, atom()}
+  def process_block(chainman, %Block{} = block) do
+    Nif.nif_chainstate_manager_process_block(chainman, Block.unwrap(block))
+  end
+
+  def process_block(_chainman, _block), do: {:error, :invalid_block}
 
   @doc "Read a block's full data from disk by its block tree entry."
-  @spec read_block(t(), reference()) :: {:ok, reference()} | {:error, atom()}
-  defdelegate read_block(chainman, entry), to: Nif, as: :nif_chainstate_manager_read_block
+  @spec read_block(t(), reference()) :: {:ok, Block.t()} | {:error, atom()}
+  def read_block(chainman, entry) do
+    case Nif.nif_chainstate_manager_read_block(chainman, entry) do
+      {:ok, block_ref} -> {:ok, Block.wrap(block_ref)}
+      {:error, reason} -> {:error, reason}
+    end
+  end
 
   @doc "Get the height of the active chain."
   @spec chain_height(chain()) :: {:ok, integer()} | {:error, atom()}

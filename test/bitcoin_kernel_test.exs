@@ -4,7 +4,6 @@ defmodule BitcoinKernelTest do
   alias BitcoinKernel.{
     Block,
     BlockCheckFlags,
-    BlockHeader,
     Context,
     Nif,
     Script,
@@ -19,7 +18,7 @@ defmodule BitcoinKernelTest do
 
   defp coinbase_tx do
     case Block.new(genesis_bytes()) do
-      {:ok, block} -> Block.get_transaction(block, 0)
+      {:ok, block} -> Block.transaction(block, 0)
       {:error, reason} -> {:error, reason}
     end
   end
@@ -55,7 +54,7 @@ defmodule BitcoinKernelTest do
 
   describe "Block" do
     test "creates from raw bytes" do
-      assert {:ok, _block} = Block.new(genesis_bytes())
+      assert {:ok, %Block{}} = Block.new(genesis_bytes())
     end
 
     test "rejects invalid bytes" do
@@ -70,6 +69,7 @@ defmodule BitcoinKernelTest do
 
     test "get block hash" do
       {:ok, block} = Block.new(genesis_bytes())
+      assert {:ok, %Block.Hash{}} = Block.hash(block)
       {:ok, hash} = Block.hash_bytes(block)
       assert byte_size(hash) == 32
       # Genesis hash in internal byte order (little-endian)
@@ -81,7 +81,7 @@ defmodule BitcoinKernelTest do
 
     test "get header" do
       {:ok, block} = Block.new(genesis_bytes())
-      assert {:ok, _header} = Block.get_header(block)
+      assert {:ok, %Block.Header{}} = Block.header(block)
     end
 
     test "count transactions" do
@@ -91,60 +91,132 @@ defmodule BitcoinKernelTest do
 
     test "get transaction at index" do
       {:ok, block} = Block.new(genesis_bytes())
-      assert {:ok, _tx} = Block.get_transaction(block, 0)
+      assert {:ok, %Transaction{}} = Block.transaction(block, 0)
     end
 
     test "get transaction at invalid index" do
       {:ok, block} = Block.new(genesis_bytes())
-      assert {:error, :index_out_of_bounds} = Block.get_transaction(block, 99)
+      assert {:error, :index_out_of_bounds} = Block.transaction(block, 99)
     end
   end
 
-  describe "BlockHeader" do
+  describe "Block.Header" do
     test "creates from raw bytes" do
       # First 80 bytes of genesis block
       header_bytes = binary_part(genesis_bytes(), 0, 80)
-      assert {:ok, _header} = BlockHeader.new(header_bytes)
+      assert {:ok, %Block.Header{}} = Block.Header.new(header_bytes)
     end
 
     test "genesis block header fields" do
       {:ok, block} = Block.new(genesis_bytes())
-      {:ok, header} = Block.get_header(block)
+      {:ok, header} = Block.header(block)
 
-      assert {:ok, 1} = BlockHeader.version(header)
-      assert {:ok, 1_231_006_505} = BlockHeader.timestamp(header)
-      assert {:ok, 2_083_236_893} = BlockHeader.nonce(header)
-      assert {:ok, 486_604_799} = BlockHeader.bits(header)
+      assert {:ok, 1} = Block.Header.version(header)
+      assert {:ok, 1_231_006_505} = Block.Header.timestamp(header)
+      assert {:ok, 2_083_236_893} = Block.Header.nonce(header)
+      assert {:ok, 486_604_799} = Block.Header.bits(header)
     end
 
     test "header to bytes is 80 bytes" do
       {:ok, block} = Block.new(genesis_bytes())
-      {:ok, header} = Block.get_header(block)
-      {:ok, bytes} = BlockHeader.to_bytes(header)
+      {:ok, header} = Block.header(block)
+      {:ok, bytes} = Block.Header.to_bytes(header)
       assert byte_size(bytes) == 80
     end
 
     test "header hash matches block hash" do
       {:ok, block} = Block.new(genesis_bytes())
-      {:ok, header} = Block.get_header(block)
+      {:ok, header} = Block.header(block)
       {:ok, block_hash} = Block.hash_bytes(block)
-      {:ok, header_hash} = BlockHeader.hash_bytes(header)
+      {:ok, header_hash} = Block.Header.hash_bytes(header)
       assert block_hash == header_hash
     end
 
     test "prev hash of genesis is all zeros" do
       {:ok, block} = Block.new(genesis_bytes())
-      {:ok, header} = Block.get_header(block)
-      {:ok, prev_hash} = BlockHeader.get_prev_hash(header)
-      {:ok, prev_bytes} = Nif.nif_block_hash_to_bytes(prev_hash)
+      {:ok, header} = Block.header(block)
+      assert {:ok, %Block.Hash{} = prev_hash} = Block.Header.previous_hash(header)
+      {:ok, prev_bytes} = Block.Hash.to_bytes(prev_hash)
       assert prev_bytes == <<0::256>>
+    end
+  end
+
+  describe "Block typed wrapper interfaces" do
+    test "Block.new/1, Block.hash/1, Block.header/1, and Block.transaction/2 return typed wrappers" do
+      assert {:ok, %Block{} = block} = Block.new(genesis_bytes())
+      assert {:ok, %Block.Hash{} = hash} = Block.hash(block)
+      assert {:ok, %Block.Header{} = header} = Block.header(block)
+      assert {:ok, %Transaction{} = tx} = Block.transaction(block, 0)
+
+      assert {:ok, hash_bytes} = Block.Hash.to_bytes(hash)
+      assert byte_size(hash_bytes) == 32
+      assert {:ok, 1} = Block.Header.version(header)
+      assert {:ok, 1} = Transaction.count_inputs(tx)
+    end
+
+    test "Block.Hash wrappers roundtrip and compare with header hash" do
+      {:ok, block} = Block.new(genesis_bytes())
+      {:ok, block_hash} = Block.hash(block)
+      {:ok, header} = Block.header(block)
+      {:ok, header_hash} = Block.Header.hash(header)
+
+      assert Block.Hash.equals?(block_hash, header_hash) == true
+      assert {:ok, block_hash_bytes} = Block.Hash.to_bytes(block_hash)
+      assert {:ok, ^block_hash_bytes} = Block.Header.hash_bytes(header)
+      assert {:ok, ^block_hash_bytes} = Block.hash_bytes(block)
+    end
+
+    test "Block.Header.new/1 returns a typed wrapper and roundtrips bytes" do
+      header_bytes = binary_part(genesis_bytes(), 0, 80)
+
+      assert {:ok, %Block.Header{} = header} = Block.Header.new(header_bytes)
+      assert {:ok, ^header_bytes} = Block.Header.to_bytes(header)
+    end
+  end
+
+  describe "Block typed wrapper validation" do
+    test "Block rejects invalid wrapper inputs before NIF badarg paths" do
+      assert {:error, :invalid_block_bytes} = Block.new(:bad)
+      assert {:error, :invalid_block} = Block.to_bytes(:bad)
+      assert {:error, :invalid_block} = Block.hash(:bad)
+      assert {:error, :invalid_block} = Block.hash_bytes(:bad)
+      assert {:error, :invalid_block} = Block.header(:bad)
+      assert {:error, :invalid_block} = Block.count_transactions(:bad)
+      assert {:error, :invalid_block} = Block.transaction(:bad, 0)
+      assert {:error, :invalid_block} = Block.check(:bad, :params, 0, :state)
+    end
+
+    test "Block.transaction/2 rejects invalid indexes before NIF badarg paths" do
+      {:ok, block} = Block.new(genesis_bytes())
+
+      assert {:error, :invalid_transaction_index} = Block.transaction(block, -1)
+      assert {:error, :invalid_transaction_index} = Block.transaction(block, :zero)
+      assert {:error, :index_out_of_bounds} = Block.transaction(block, 1)
+    end
+
+    test "Block.Hash rejects invalid wrapper inputs before NIF badarg paths" do
+      assert {:error, :invalid_block_hash_bytes} = Block.Hash.new(:bad)
+      assert {:error, :invalid_block_hash} = Block.Hash.to_bytes(:bad)
+      assert {:error, :invalid_block_hash} = Block.Hash.equals?(:bad, :also_bad)
+    end
+
+    test "Block.Header rejects invalid wrapper inputs before NIF badarg paths" do
+      assert {:error, :invalid_block_header_bytes} = Block.Header.new(:bad)
+      assert {:error, :invalid_block_header} = Block.Header.to_bytes(:bad)
+      assert {:error, :invalid_block_header} = Block.Header.hash(:bad)
+      assert {:error, :invalid_block_header} = Block.Header.hash_bytes(:bad)
+      assert {:error, :invalid_block_header} = Block.Header.previous_hash(:bad)
+      assert {:error, :invalid_block_header} = Block.Header.timestamp(:bad)
+      assert {:error, :invalid_block_header} = Block.Header.bits(:bad)
+      assert {:error, :invalid_block_header} = Block.Header.version(:bad)
+      assert {:error, :invalid_block_header} = Block.Header.nonce(:bad)
     end
   end
 
   describe "Transaction" do
     test "parse genesis coinbase" do
       {:ok, block} = Block.new(genesis_bytes())
-      {:ok, tx} = Block.get_transaction(block, 0)
+      {:ok, tx} = Block.transaction(block, 0)
 
       assert {:ok, 1} = Transaction.count_inputs(tx)
       assert {:ok, 1} = Transaction.count_outputs(tx)
@@ -153,14 +225,14 @@ defmodule BitcoinKernelTest do
 
     test "txid is 32 bytes" do
       {:ok, block} = Block.new(genesis_bytes())
-      {:ok, tx} = Block.get_transaction(block, 0)
+      {:ok, tx} = Block.transaction(block, 0)
       {:ok, txid} = Transaction.txid_bytes(tx)
       assert byte_size(txid) == 32
     end
 
     test "roundtrip serialization" do
       {:ok, block} = Block.new(genesis_bytes())
-      {:ok, tx} = Block.get_transaction(block, 0)
+      {:ok, tx} = Block.transaction(block, 0)
       {:ok, bytes} = Transaction.to_bytes(tx)
       {:ok, tx2} = Transaction.new(bytes)
       {:ok, txid1} = Transaction.txid_bytes(tx)
@@ -170,14 +242,14 @@ defmodule BitcoinKernelTest do
 
     test "get output value" do
       {:ok, block} = Block.new(genesis_bytes())
-      {:ok, tx} = Block.get_transaction(block, 0)
+      {:ok, tx} = Block.transaction(block, 0)
       {:ok, output} = Transaction.output(tx, 0)
       assert {:ok, 5_000_000_000} = Transaction.Output.amount(output)
     end
 
     test "get script pubkey" do
       {:ok, block} = Block.new(genesis_bytes())
-      {:ok, tx} = Block.get_transaction(block, 0)
+      {:ok, tx} = Block.transaction(block, 0)
       {:ok, output} = Transaction.output(tx, 0)
       {:ok, spk} = Transaction.Output.script_pubkey(output)
       {:ok, spk_bytes} = Script.to_bytes(spk)
@@ -190,36 +262,36 @@ defmodule BitcoinKernelTest do
     end
   end
 
-  describe "BlockHash" do
+  describe "Block.Hash" do
     test "create from 32 bytes" do
       hash_bytes = <<0::256>>
-      assert {:ok, _hash} = Nif.nif_block_hash_create(hash_bytes)
+      assert {:ok, %Block.Hash{}} = Block.Hash.new(hash_bytes)
     end
 
     test "reject non-32-byte input" do
-      assert {:error, :invalid_hash_length} = Nif.nif_block_hash_create(<<1, 2, 3>>)
+      assert {:error, :invalid_hash_length} = Block.Hash.new(<<1, 2, 3>>)
     end
 
     test "equality" do
-      {:ok, h1} = Nif.nif_block_hash_create(<<1::256>>)
-      {:ok, h2} = Nif.nif_block_hash_create(<<1::256>>)
-      {:ok, h3} = Nif.nif_block_hash_create(<<2::256>>)
-      assert Nif.nif_block_hash_equals(h1, h2) == true
-      assert Nif.nif_block_hash_equals(h1, h3) == false
+      {:ok, h1} = Block.Hash.new(<<1::256>>)
+      {:ok, h2} = Block.Hash.new(<<1::256>>)
+      {:ok, h3} = Block.Hash.new(<<2::256>>)
+      assert Block.Hash.equals?(h1, h2) == true
+      assert Block.Hash.equals?(h1, h3) == false
     end
 
     test "roundtrip" do
       bytes = :crypto.strong_rand_bytes(32)
-      {:ok, hash} = Nif.nif_block_hash_create(bytes)
-      {:ok, out} = Nif.nif_block_hash_to_bytes(hash)
+      {:ok, hash} = Block.Hash.new(bytes)
+      {:ok, out} = Block.Hash.to_bytes(hash)
       assert out == bytes
     end
   end
 
-  describe "Txid" do
+  describe "Transaction.Txid" do
     test "equality" do
       {:ok, block} = Block.new(genesis_bytes())
-      {:ok, tx} = Block.get_transaction(block, 0)
+      {:ok, tx} = Block.transaction(block, 0)
       {:ok, txid1} = Transaction.txid(tx)
       {:ok, txid2} = Transaction.txid(tx)
       assert Transaction.Txid.equals?(txid1, txid2) == true
@@ -227,10 +299,10 @@ defmodule BitcoinKernelTest do
   end
 
   describe "Transaction typed wrapper interfaces" do
-    test "Block.get_transaction/2 returns a Transaction wrapper" do
+    test "Block.transaction/2 returns a Transaction wrapper" do
       {:ok, block} = Block.new(genesis_bytes())
 
-      assert {:ok, %Transaction{} = tx} = Block.get_transaction(block, 0)
+      assert {:ok, %Transaction{} = tx} = Block.transaction(block, 0)
       assert {:ok, 1} = Transaction.count_inputs(tx)
     end
 
