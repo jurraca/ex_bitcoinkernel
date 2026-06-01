@@ -11,7 +11,7 @@ defmodule BitcoinKernel.Block do
   """
 
   alias BitcoinKernel.Nif
-  alias BitcoinKernel.Transaction
+  alias BitcoinKernel.{BlockValidationState, Transaction}
   alias BitcoinKernel.Block.{Hash, Header}
 
   defstruct [:ref]
@@ -96,10 +96,14 @@ defmodule BitcoinKernel.Block do
   Returns `:ok` if the block passes, or `{:error, reason}` if validation fails.
   Use `BitcoinKernel.BlockCheckFlags` for the flags parameter.
   """
-  @spec check(t(), reference(), non_neg_integer(), reference()) :: :ok | {:error, atom()}
-  def check(%__MODULE__{ref: ref}, consensus_params, flags, validation_state) do
-    Nif.nif_block_check(ref, consensus_params, flags, validation_state)
+  @spec check(t(), reference(), non_neg_integer(), BlockValidationState.t()) ::
+          :ok | {:error, atom()}
+  def check(%__MODULE__{ref: block_ref}, consensus_params, flags, %BlockValidationState{} = state) do
+    Nif.nif_block_check(block_ref, consensus_params, flags, BlockValidationState.unwrap(state))
   end
+
+  def check(%__MODULE__{}, _consensus_params, _flags, _validation_state),
+    do: {:error, :invalid_block_validation_state}
 
   def check(_, _consensus_params, _flags, _validation_state), do: {:error, :invalid_block}
 end

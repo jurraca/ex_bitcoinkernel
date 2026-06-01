@@ -4,8 +4,8 @@ defmodule BitcoinKernelTest do
   alias BitcoinKernel.{
     Block,
     BlockCheckFlags,
+    BlockValidationState,
     Context,
-    Nif,
     Script,
     ScriptFlags,
     Transaction
@@ -184,6 +184,9 @@ defmodule BitcoinKernelTest do
       assert {:error, :invalid_block} = Block.count_transactions(:bad)
       assert {:error, :invalid_block} = Block.transaction(:bad, 0)
       assert {:error, :invalid_block} = Block.check(:bad, :params, 0, :state)
+
+      {:ok, block} = Block.new(genesis_bytes())
+      assert {:error, :invalid_block_validation_state} = Block.check(block, :params, 0, :state)
     end
 
     test "Block.transaction/2 rejects invalid indexes before NIF badarg paths" do
@@ -569,28 +572,55 @@ defmodule BitcoinKernelTest do
     end
   end
 
+  describe "BlockValidationState" do
+    test "new/0 returns a typed validation state wrapper" do
+      assert {:ok, %BlockValidationState{} = state} = BlockValidationState.new()
+      assert {:ok, mode} = BlockValidationState.mode(state)
+      assert mode in [:valid, :invalid, :internal_error, :unknown]
+      assert {:ok, result} = BlockValidationState.result(state)
+
+      assert result in [
+               :unset,
+               :consensus,
+               :cached_invalid,
+               :invalid_header,
+               :mutated,
+               :missing_prev,
+               :invalid_prev,
+               :time_future,
+               :header_low_work,
+               :unknown
+             ]
+    end
+
+    test "rejects invalid wrapper inputs before NIF badarg paths" do
+      assert {:error, :invalid_block_validation_state} = BlockValidationState.mode(:bad)
+      assert {:error, :invalid_block_validation_state} = BlockValidationState.result(:bad)
+    end
+  end
+
   describe "Block Validation" do
     test "genesis block passes PoW check" do
       {:ok, params} = Context.chain_params(:mainnet)
       {:ok, consensus_params} = Context.consensus_params(params)
       {:ok, block} = Block.new(genesis_bytes())
-      {:ok, state} = Nif.nif_block_validation_state_create()
+      {:ok, state} = BlockValidationState.new()
 
       assert :ok = Block.check(block, consensus_params, BlockCheckFlags.pow(), state)
-      assert {:ok, :valid} = Nif.nif_block_validation_state_get_mode(state)
+      assert {:ok, :valid} = BlockValidationState.mode(state)
     end
 
     test "genesis block fails merkle check (known quirk)" do
       {:ok, params} = Context.chain_params(:mainnet)
       {:ok, consensus_params} = Context.consensus_params(params)
       {:ok, block} = Block.new(genesis_bytes())
-      {:ok, state} = Nif.nif_block_validation_state_create()
+      {:ok, state} = BlockValidationState.new()
 
       assert {:error, :block_check_failed} =
                Block.check(block, consensus_params, BlockCheckFlags.merkle(), state)
 
-      assert {:ok, :invalid} = Nif.nif_block_validation_state_get_mode(state)
-      assert {:ok, :mutated} = Nif.nif_block_validation_state_get_result(state)
+      assert {:ok, :invalid} = BlockValidationState.mode(state)
+      assert {:ok, :mutated} = BlockValidationState.result(state)
     end
   end
 end
