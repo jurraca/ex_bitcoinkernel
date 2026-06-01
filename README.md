@@ -1,21 +1,12 @@
 # BitcoinKernel
 
-**TODO: Add description**
+An Elixir wrapper to [libbitcoinkernel](https://github.com/bitcoin/bitcoin/pull/30595), providing a safe interface and familiar Elixir patterns.
 
 ## Installation
 
-If [available in Hex](https://hex.pm/docs/publish), the package can be installed
-by adding `bitcoin_kernel` to your list of dependencies in `mix.exs`:
+Clone this repository and run `mix deps.get` then `mix compile`.
 
-```elixir
-def deps do
-  [
-    {:bitcoin_kernel, "~> 0.1.0"}
-  ]
-end
-```
+The Bitcoin source tree is included as a git submodule.
 
-Documentation can be generated with [ExDoc](https://github.com/elixir-lang/ex_doc)
-and published on [HexDocs](https://hexdocs.pm). Once published, the docs can
-be found at <https://hexdocs.pm/bitcoin_kernel>.
+Documentation can be generated with [ExDoc](https://github.com/elixir-lang/ex_doc).
 
