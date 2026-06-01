@@ -21,7 +21,7 @@ defmodule BitcoinKernel.ChainstateManager do
       {:ok, :new} = ChainstateManager.process_block(chainman, block)
   """
 
-  alias BitcoinKernel.{Block, Nif}
+  alias BitcoinKernel.{Block, Context, Nif}
 
   @type t :: reference()
   @type chain :: reference()
@@ -42,15 +42,23 @@ defmodule BitcoinKernel.ChainstateManager do
   This is a heavy operation that loads the block index from disk.
   It runs on a dirty IO scheduler to avoid blocking the BEAM.
   """
-  @spec new(reference(), String.t(), String.t(), keyword()) :: {:ok, t()} | {:error, atom()}
-  def new(context, data_dir, blocks_dir, opts \\ []) do
+  @spec new(Context.t(), String.t(), String.t(), keyword()) :: {:ok, t()} | {:error, atom()}
+  def new(context, data_dir, blocks_dir, opts \\ [])
+
+  def new(%Context{} = context, data_dir, blocks_dir, opts) do
     with {:ok, cm_opts} <-
-           Nif.nif_chainstate_manager_options_create(context, data_dir, blocks_dir),
+           Nif.nif_chainstate_manager_options_create(
+             Context.unwrap(context),
+             data_dir,
+             blocks_dir
+           ),
          :ok <- maybe_set_worker_threads(cm_opts, opts),
          {:ok, chainman} <- Nif.nif_chainstate_manager_create(cm_opts) do
       {:ok, chainman}
     end
   end
+
+  def new(_context, _data_dir, _blocks_dir, _opts), do: {:error, :invalid_context}
 
   defp maybe_set_worker_threads(cm_opts, opts) do
     case Keyword.get(opts, :worker_threads) do

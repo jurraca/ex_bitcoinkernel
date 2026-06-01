@@ -5,6 +5,8 @@ defmodule BitcoinKernelTest do
     Block,
     BlockCheckFlags,
     BlockValidationState,
+    ChainParams,
+    ConsensusParams,
     Context,
     Script,
     ScriptFlags,
@@ -26,7 +28,7 @@ defmodule BitcoinKernelTest do
   describe "Context" do
     test "creates context with each chain type" do
       for chain_type <- [:mainnet, :testnet, :testnet4, :signet, :regtest] do
-        assert {:ok, _ctx} = Context.new(chain_type)
+        assert {:ok, %Context{}} = Context.new(chain_type)
       end
     end
 
@@ -35,20 +37,32 @@ defmodule BitcoinKernelTest do
     end
 
     test "creates context with explicit options" do
-      {:ok, opts} = Context.options_create()
-      {:ok, params} = Context.chain_params(:regtest)
-      :ok = Context.options_set_chainparams(opts, params)
-      assert {:ok, _ctx} = Context.create(opts)
+      assert {:ok, %Context.Options{} = opts} = Context.Options.new()
+      assert {:ok, %ChainParams{} = params} = ChainParams.new(:regtest)
+      :ok = Context.Options.set_chainparams(opts, params)
+      assert {:ok, %Context{}} = Context.create(opts)
     end
 
     test "interrupt context" do
-      {:ok, ctx} = Context.new(:regtest)
+      {:ok, %Context{} = ctx} = Context.new(:regtest)
       assert :ok = Context.interrupt(ctx)
     end
 
     test "get consensus params" do
-      {:ok, params} = Context.chain_params(:mainnet)
-      assert {:ok, _cp} = Context.consensus_params(params)
+      assert {:ok, %ChainParams{} = params} = ChainParams.new(:mainnet)
+      assert {:ok, %ConsensusParams{}} = ChainParams.consensus_params(params)
+    end
+
+    test "typed wrapper validation" do
+      assert {:error, :invalid_context_options} = Context.create(:bad)
+      assert {:error, :invalid_context} = Context.interrupt(:bad)
+      assert {:error, :invalid_chain_params} = ChainParams.consensus_params(:bad)
+
+      assert {:error, :invalid_context_options} =
+               Context.Options.set_chainparams(:bad, %ChainParams{ref: make_ref()})
+
+      {:ok, opts} = Context.Options.new()
+      assert {:error, :invalid_chain_params} = Context.Options.set_chainparams(opts, :bad)
     end
   end
 
@@ -186,7 +200,12 @@ defmodule BitcoinKernelTest do
       assert {:error, :invalid_block} = Block.check(:bad, :params, 0, :state)
 
       {:ok, block} = Block.new(genesis_bytes())
-      assert {:error, :invalid_block_validation_state} = Block.check(block, :params, 0, :state)
+      {:ok, params} = ChainParams.new(:mainnet)
+      {:ok, consensus_params} = ChainParams.consensus_params(params)
+      assert {:error, :invalid_consensus_params} = Block.check(block, :params, 0, :state)
+
+      assert {:error, :invalid_block_validation_state} =
+               Block.check(block, consensus_params, 0, :state)
     end
 
     test "Block.transaction/2 rejects invalid indexes before NIF badarg paths" do
@@ -601,8 +620,8 @@ defmodule BitcoinKernelTest do
 
   describe "Block Validation" do
     test "genesis block passes PoW check" do
-      {:ok, params} = Context.chain_params(:mainnet)
-      {:ok, consensus_params} = Context.consensus_params(params)
+      {:ok, params} = ChainParams.new(:mainnet)
+      {:ok, consensus_params} = ChainParams.consensus_params(params)
       {:ok, block} = Block.new(genesis_bytes())
       {:ok, state} = BlockValidationState.new()
 
@@ -611,8 +630,8 @@ defmodule BitcoinKernelTest do
     end
 
     test "genesis block fails merkle check (known quirk)" do
-      {:ok, params} = Context.chain_params(:mainnet)
-      {:ok, consensus_params} = Context.consensus_params(params)
+      {:ok, params} = ChainParams.new(:mainnet)
+      {:ok, consensus_params} = ChainParams.consensus_params(params)
       {:ok, block} = Block.new(genesis_bytes())
       {:ok, state} = BlockValidationState.new()
 
