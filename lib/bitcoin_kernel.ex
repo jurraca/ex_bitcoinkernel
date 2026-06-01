@@ -28,9 +28,7 @@ defmodule BitcoinKernel do
       :ok = BitcoinKernel.Script.verify(script, amount, tx, spent_outputs, 0)
   """
 
-  @type t :: reference()
-
-  alias BitcoinKernel.{Block, Context, ChainstateManager, Transaction, Script}
+  alias BitcoinKernel.{Block, Chain, ChainstateManager, Context, Script, Transaction}
 
   @doc """
   Verify that a transaction input spends a previous transaction output.
@@ -95,7 +93,8 @@ defmodule BitcoinKernel do
   `network` may be one of `:mainnet`, `:testnet`, `:testnet4`, `:signet`, or
   `:regtest`.
   """
-  @spec get_chainman(String.t(), String.t(), atom()) :: {:ok, t()} | {:error, atom()}
+  @spec get_chainman(String.t(), String.t(), Context.chain_type()) ::
+          {:ok, ChainstateManager.t()} | {:error, atom()}
   def get_chainman(datadir, blocksdir, network \\ :mainnet) do
     with {:ok, ctx} <- Context.new(network),
          {:ok, chainman} <- ChainstateManager.new(ctx, datadir, blocksdir) do
@@ -106,10 +105,10 @@ defmodule BitcoinKernel do
   @doc """
   Get the active chain resource from a chainstate manager.
 
-  The returned chain reference can be used with `get_block/3` or lower-level
-  `BitcoinKernel.ChainstateManager` chain traversal functions.
+  The returned chain can be used with `get_block/3` or lower-level
+  `BitcoinKernel.Chain` traversal functions.
   """
-  @spec get_chain(t()) :: {:ok, t()} | {:error, atom()}
+  @spec get_chain(ChainstateManager.t()) :: {:ok, Chain.t()} | {:error, atom()}
   def get_chain(chainman), do: ChainstateManager.active_chain(chainman)
 
   @doc """
@@ -120,9 +119,11 @@ defmodule BitcoinKernel do
 
   Returns `{:error, :invalid_block_height}` if `block_height` is not an integer.
   """
-  @spec get_block(t(), t(), non_neg_integer()) :: {:ok, t()} | {:error, atom()}
-  def get_block(chainman, chain, block_height) when is_integer(block_height) do
-    case ChainstateManager.chain_entry_at(chain, block_height) do
+  @spec get_block(ChainstateManager.t(), Chain.t(), non_neg_integer()) ::
+          {:ok, Block.t()} | {:error, atom()}
+  def get_block(chainman, chain, block_height)
+      when is_integer(block_height) and block_height >= 0 do
+    case Chain.entry_at(chain, block_height) do
       {:ok, entry} -> ChainstateManager.read_block(chainman, entry)
       {:error, reason} -> {:error, reason}
     end
@@ -139,7 +140,7 @@ defmodule BitcoinKernel do
   index is an integer but outside the block's transaction range, the underlying
   NIF returns `{:error, :index_out_of_bounds}`.
   """
-  @spec get_tx(t(), non_neg_integer()) :: {:ok, Transaction.t()} | {:error, atom()}
+  @spec get_tx(Block.t(), non_neg_integer()) :: {:ok, Transaction.t()} | {:error, atom()}
   def get_tx(block, index) when is_integer(index), do: Block.transaction(block, index)
   def get_tx(_block, _index), do: {:error, :invalid_tx_index}
 
@@ -149,7 +150,7 @@ defmodule BitcoinKernel do
   This is a convenience wrapper around `BitcoinKernel.Transaction.Output.script_pubkey/1` followed by
   `BitcoinKernel.Script.to_bytes/1`.
   """
-  @spec get_output_script_bytes(t()) :: {:ok, binary()} | {:error, atom()}
+  @spec get_output_script_bytes(Transaction.Output.t()) :: {:ok, binary()} | {:error, atom()}
   def get_output_script_bytes(output) do
     case Transaction.Output.script_pubkey(output) do
       {:ok, output_script_pubkey} -> Script.to_bytes(output_script_pubkey)
