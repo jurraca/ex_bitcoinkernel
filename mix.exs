@@ -2,7 +2,7 @@ defmodule BitcoinKernel.MixProject do
   use Mix.Project
 
   @version "0.1.0"
-  @source_url "https://github.com/yourorg/bitcoin_kernel"
+  @source_url "https://github.com/jurraca/ex_bitcoinkernel"
   @bitcoin_core_commit "f1344e6c7fd0e32e825f11859bc6dcf4286dc4c5"
 
   def project do
@@ -36,7 +36,7 @@ defmodule BitcoinKernel.MixProject do
 
   defp deps do
     [
-      {:elixir_make, "~> 0.9", runtime: false},
+      {:elixir_make, "~> 0.10.0", runtime: false},
       {:ex_doc, "~> 0.40.3", only: :dev, runtime: false}
     ]
   end
