@@ -46,6 +46,15 @@ defmodule BitcoinKernel.Transaction.Outpoint do
     end
   end
 
+  @doc "Get the previous transaction txid as user-facing Bitcoin display hex."
+  @spec txid_hex(t()) :: {:ok, String.t()} | {:error, atom()}
+  def txid_hex(outpoint) do
+    with {:ok, txid} <- txid(outpoint),
+         {:ok, hex} <- Txid.to_hex(txid) do
+      {:ok, hex}
+    end
+  end
+
   @doc "Return this outpoint as `{txid_bytes, vout}`."
   @spec to_tuple(t()) :: {:ok, {binary(), non_neg_integer()}} | {:error, atom()}
   def to_tuple(outpoint) do

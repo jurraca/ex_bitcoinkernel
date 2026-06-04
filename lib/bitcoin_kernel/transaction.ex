@@ -56,12 +56,21 @@ defmodule BitcoinKernel.Transaction do
 
   def txid(_), do: {:error, :invalid_transaction}
 
-  @doc "Get the txid as a 32-byte binary."
+  @doc "Get the txid as a raw 32-byte binary."
   @spec txid_bytes(t()) :: {:ok, binary()} | {:error, atom()}
   def txid_bytes(tx) do
     with {:ok, txid} <- txid(tx),
          {:ok, bytes} <- Txid.to_bytes(txid) do
       {:ok, bytes}
+    end
+  end
+
+  @doc "Get the txid as user-facing Bitcoin display hex."
+  @spec txid_hex(t()) :: {:ok, String.t()} | {:error, atom()}
+  def txid_hex(tx) do
+    case txid(tx) do
+      {:ok, txid} -> Txid.to_hex(txid)
+      {:error, reason} -> {:error, reason}
     end
   end
 

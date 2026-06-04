@@ -52,6 +52,15 @@ defmodule BitcoinKernel.Block.Header do
     end
   end
 
+  @doc "Get the block hash as user-facing Bitcoin display hex."
+  @spec hash_hex(t()) :: {:ok, String.t()} | {:error, atom()}
+  def hash_hex(header) do
+    case hash(header) do
+      {:ok, hash} -> Hash.to_hex(hash)
+      {:error, reason} -> {:error, reason}
+    end
+  end
+
   @doc "Get the previous block hash."
   @spec previous_hash(t()) :: {:ok, Hash.t()} | {:error, atom()}
   def previous_hash(%__MODULE__{ref: ref}) do
@@ -62,6 +71,15 @@ defmodule BitcoinKernel.Block.Header do
   end
 
   def previous_hash(_), do: {:error, :invalid_block_header}
+
+  @doc "Get the previous block hash as user-facing Bitcoin display hex."
+  @spec previous_hash_hex(t()) :: {:ok, String.t()} | {:error, atom()}
+  def previous_hash_hex(header) do
+    case previous_hash(header) do
+      {:ok, hash} -> Hash.to_hex(hash)
+      {:error, reason} -> {:error, reason}
+    end
+  end
 
   @doc "Get the timestamp (Unix epoch seconds)."
   @spec timestamp(t()) :: {:ok, non_neg_integer()} | {:error, atom()}

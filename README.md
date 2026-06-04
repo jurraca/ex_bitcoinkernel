@@ -82,6 +82,10 @@ fully deserializing them into Elixir structs. This avoids reimplementing Bitcoin
 parsing/consensus semantics and keeps validation on Bitcoin Core's code. Use
 `to_bytes/1` functions when you need serialized bytes.
 
+For txids and block hashes, `to_bytes/1` returns raw/internal 32-byte hash bytes.
+Use `to_hex/1` for user-facing Bitcoin display hex, matching Bitcoin Core RPC
+and block explorers.
+
 ## Basic usage
 
 ### Parse a block
@@ -90,7 +94,8 @@ parsing/consensus semantics and keeps validation on Bitcoin Core's code. Use
 {:ok, block} = BitcoinKernel.Block.new(raw_block_bytes)
 
 {:ok, hash} = BitcoinKernel.Block.hash(block)
-{:ok, hash_bytes} = BitcoinKernel.Block.Hash.to_bytes(hash)
+{:ok, hash_bytes} = BitcoinKernel.Block.Hash.to_bytes(hash) # raw/internal bytes
+{:ok, hash_hex} = BitcoinKernel.Block.Hash.to_hex(hash)     # display hex
 
 {:ok, header} = BitcoinKernel.Block.header(block)
 {:ok, timestamp} = BitcoinKernel.Block.Header.timestamp(header)
@@ -105,11 +110,13 @@ parsing/consensus semantics and keeps validation on Bitcoin Core's code. Use
 {:ok, tx} = BitcoinKernel.Transaction.new(raw_tx_bytes)
 
 {:ok, txid} = BitcoinKernel.Transaction.txid(tx)
-{:ok, txid_bytes} = BitcoinKernel.Transaction.Txid.to_bytes(txid)
+{:ok, txid_bytes} = BitcoinKernel.Transaction.Txid.to_bytes(txid) # raw/internal bytes
+{:ok, txid_hex} = BitcoinKernel.Transaction.Txid.to_hex(txid)     # display hex
 
 {:ok, input} = BitcoinKernel.Transaction.input(tx, 0)
 {:ok, outpoint} = BitcoinKernel.Transaction.Input.outpoint(input)
 {:ok, prev_txid_bytes} = BitcoinKernel.Transaction.Outpoint.txid_bytes(outpoint)
+{:ok, prev_txid_hex} = BitcoinKernel.Transaction.Outpoint.txid_hex(outpoint)
 {:ok, prev_vout} = BitcoinKernel.Transaction.Outpoint.index(outpoint)
 
 {:ok, output} = BitcoinKernel.Transaction.output(tx, 0)

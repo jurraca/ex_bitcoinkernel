@@ -86,11 +86,14 @@ defmodule BitcoinKernelTest do
       assert {:ok, %Block.Hash{}} = Block.hash(block)
       {:ok, hash} = Block.hash_bytes(block)
       assert byte_size(hash) == 32
-      # Genesis hash in internal byte order (little-endian)
+      # Genesis hash in raw/internal byte order.
       assert hash ==
                Base.decode16!("6fe28c0ab6f1b372c1a6a246ae63f74f931e8365e15a089c68d6190000000000",
                  case: :lower
                )
+
+      assert {:ok, "000000000019d6689c085ae165831e934ff763ae46a2a6c172b3f1b60a8ce26f"} =
+               Block.hash_hex(block)
     end
 
     test "get header" do
@@ -144,6 +147,9 @@ defmodule BitcoinKernelTest do
       {:ok, block_hash} = Block.hash_bytes(block)
       {:ok, header_hash} = Block.Header.hash_bytes(header)
       assert block_hash == header_hash
+
+      assert {:ok, block_hash_hex} = Block.hash_hex(block)
+      assert {:ok, ^block_hash_hex} = Block.Header.hash_hex(header)
     end
 
     test "prev hash of genesis is all zeros" do
@@ -152,6 +158,9 @@ defmodule BitcoinKernelTest do
       assert {:ok, %Block.Hash{} = prev_hash} = Block.Header.previous_hash(header)
       {:ok, prev_bytes} = Block.Hash.to_bytes(prev_hash)
       assert prev_bytes == <<0::256>>
+
+      assert {:ok, "0000000000000000000000000000000000000000000000000000000000000000"} =
+               Block.Header.previous_hash_hex(header)
     end
   end
 
@@ -178,6 +187,9 @@ defmodule BitcoinKernelTest do
       assert {:ok, block_hash_bytes} = Block.Hash.to_bytes(block_hash)
       assert {:ok, ^block_hash_bytes} = Block.Header.hash_bytes(header)
       assert {:ok, ^block_hash_bytes} = Block.hash_bytes(block)
+      assert {:ok, block_hash_hex} = Block.Hash.to_hex(block_hash)
+      assert {:ok, reparsed_hash} = Block.Hash.from_hex(block_hash_hex)
+      assert Block.Hash.equals?(block_hash, reparsed_hash) == true
     end
 
     test "Block.Header.new/1 returns a typed wrapper and roundtrips bytes" do
@@ -219,6 +231,7 @@ defmodule BitcoinKernelTest do
     test "Block.Hash rejects invalid wrapper inputs before NIF badarg paths" do
       assert {:error, :invalid_block_hash_bytes} = Block.Hash.new(:bad)
       assert {:error, :invalid_block_hash} = Block.Hash.to_bytes(:bad)
+      assert {:error, :invalid_block_hash} = Block.Hash.to_hex(:bad)
       assert {:error, :invalid_block_hash} = Block.Hash.equals?(:bad, :also_bad)
     end
 
@@ -227,7 +240,9 @@ defmodule BitcoinKernelTest do
       assert {:error, :invalid_block_header} = Block.Header.to_bytes(:bad)
       assert {:error, :invalid_block_header} = Block.Header.hash(:bad)
       assert {:error, :invalid_block_header} = Block.Header.hash_bytes(:bad)
+      assert {:error, :invalid_block_header} = Block.Header.hash_hex(:bad)
       assert {:error, :invalid_block_header} = Block.Header.previous_hash(:bad)
+      assert {:error, :invalid_block_header} = Block.Header.previous_hash_hex(:bad)
       assert {:error, :invalid_block_header} = Block.Header.timestamp(:bad)
       assert {:error, :invalid_block_header} = Block.Header.bits(:bad)
       assert {:error, :invalid_block_header} = Block.Header.version(:bad)
@@ -308,6 +323,26 @@ defmodule BitcoinKernelTest do
       {:ok, out} = Block.Hash.to_bytes(hash)
       assert out == bytes
     end
+
+    test "display hex reverses raw hash bytes" do
+      bytes = <<1::unsigned-integer-size(8), 0::unsigned-integer-size(248)>>
+      {:ok, hash} = Block.Hash.new(bytes)
+
+      assert {:ok, "0000000000000000000000000000000000000000000000000000000000000001"} =
+               Block.Hash.to_hex(hash)
+
+      assert {:ok, reparsed_hash} =
+               Block.Hash.from_hex(
+                 "0000000000000000000000000000000000000000000000000000000000000001"
+               )
+
+      assert {:ok, ^bytes} = Block.Hash.to_bytes(reparsed_hash)
+    end
+
+    test "from_hex/1 rejects invalid hex" do
+      assert {:error, :invalid_hex} = Block.Hash.from_hex("not hex")
+      assert {:error, :invalid_hash_length} = Block.Hash.from_hex("00")
+    end
   end
 
   describe "Transaction.Txid" do
@@ -345,6 +380,9 @@ defmodule BitcoinKernelTest do
       assert {:ok, bytes} = Transaction.Txid.to_bytes(txid1)
       assert byte_size(bytes) == 32
       assert {:ok, ^bytes} = Transaction.txid_bytes(tx)
+      assert {:ok, txid_hex} = Transaction.Txid.to_hex(txid1)
+      assert {:ok, ^txid_hex} = Transaction.txid_hex(tx)
+      assert byte_size(txid_hex) == 64
     end
 
     test "input functions return and consume Transaction.Input wrappers" do
@@ -365,6 +403,8 @@ defmodule BitcoinKernelTest do
       assert {:ok, prev_txid_bytes} = Transaction.Txid.to_bytes(prev_txid)
       assert byte_size(prev_txid_bytes) == 32
       assert {:ok, ^prev_txid_bytes} = Transaction.Outpoint.txid_bytes(outpoint)
+      assert {:ok, prev_txid_hex} = Transaction.Outpoint.txid_hex(outpoint)
+      assert byte_size(prev_txid_hex) == 64
       assert {:ok, vout} = Transaction.Outpoint.index(outpoint)
       assert is_integer(vout)
       assert vout >= 0
@@ -431,6 +471,7 @@ defmodule BitcoinKernelTest do
     test "Transaction rejects invalid wrapper inputs without entering NIF badarg paths" do
       assert {:error, :invalid_transaction} = Transaction.to_bytes(:bad)
       assert {:error, :invalid_transaction} = Transaction.txid(:bad)
+      assert {:error, :invalid_transaction} = Transaction.txid_hex(:bad)
       assert {:error, :invalid_transaction} = Transaction.count_inputs(:bad)
       assert {:error, :invalid_transaction} = Transaction.count_outputs(:bad)
       assert {:error, :invalid_transaction} = Transaction.locktime(:bad)
@@ -486,6 +527,7 @@ defmodule BitcoinKernelTest do
       assert {:error, :invalid_transaction_outpoint} = Transaction.Outpoint.index(:bad)
       assert {:error, :invalid_transaction_outpoint} = Transaction.Outpoint.txid(:bad)
       assert {:error, :invalid_transaction_outpoint} = Transaction.Outpoint.txid_bytes(:bad)
+      assert {:error, :invalid_transaction_outpoint} = Transaction.Outpoint.txid_hex(:bad)
       assert {:error, :invalid_transaction_outpoint} = Transaction.Outpoint.to_tuple(:bad)
     end
 

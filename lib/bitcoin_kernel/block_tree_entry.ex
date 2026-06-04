@@ -45,4 +45,13 @@ defmodule BitcoinKernel.BlockTreeEntry do
       {:error, reason} -> {:error, reason}
     end
   end
+
+  @doc "Get this entry's block hash as user-facing Bitcoin display hex."
+  @spec hash_hex(t()) :: {:ok, String.t()} | {:error, atom()}
+  def hash_hex(entry) do
+    case hash(entry) do
+      {:ok, hash} -> Hash.to_hex(hash)
+      {:error, reason} -> {:error, reason}
+    end
+  end
 end

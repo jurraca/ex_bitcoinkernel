@@ -53,11 +53,20 @@ defmodule BitcoinKernel.Block do
 
   def hash(_), do: {:error, :invalid_block}
 
-  @doc "Get the block hash as a 32-byte binary."
+  @doc "Get the block hash as a raw 32-byte binary."
   @spec hash_bytes(t()) :: {:ok, binary()} | {:error, atom()}
   def hash_bytes(block) do
     case hash(block) do
       {:ok, hash} -> Hash.to_bytes(hash)
+      {:error, reason} -> {:error, reason}
+    end
+  end
+
+  @doc "Get the block hash as user-facing Bitcoin display hex."
+  @spec hash_hex(t()) :: {:ok, String.t()} | {:error, atom()}
+  def hash_hex(block) do
+    case hash(block) do
+      {:ok, hash} -> Hash.to_hex(hash)
       {:error, reason} -> {:error, reason}
     end
   end
