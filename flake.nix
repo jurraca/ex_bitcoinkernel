@@ -40,7 +40,7 @@
             ]);
         in
           pkgs.mkShell {
-            packages = with pkgs; [elixir hex cmake pkg-config] ++ opts;
+            packages = with pkgs; [elixir hex cmake gnumake boost pkg-config] ++ opts;
             shellHook = ''
               # Set up `mix` to save dependencies to the local directory
               mkdir -p .nix-mix
