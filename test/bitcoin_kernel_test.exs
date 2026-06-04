@@ -519,8 +519,7 @@ defmodule BitcoinKernelTest do
       {:ok, tx} = coinbase_tx()
       {:ok, output} = Transaction.output(tx, 0)
 
-      assert {:ok, precomputed} = Script.precompute(tx, [output])
-      assert is_reference(precomputed)
+      assert {:ok, %Script.Precomputed{}} = Script.precompute(tx, [output])
     end
 
     test "Script.verify_with_precomputed/6 validates typed script and transaction arguments before NIF call" do
@@ -601,6 +600,16 @@ defmodule BitcoinKernelTest do
                  amount,
                  :bad,
                  precomputed,
+                 0,
+                 ScriptFlags.all_pre_taproot()
+               )
+
+      assert {:error, :invalid_precomputed} =
+               Script.verify_with_precomputed(
+                 script,
+                 amount,
+                 tx,
+                 :bad,
                  0,
                  ScriptFlags.all_pre_taproot()
                )

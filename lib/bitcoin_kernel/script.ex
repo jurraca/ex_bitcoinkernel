@@ -28,6 +28,7 @@ defmodule BitcoinKernel.Script do
   """
 
   alias BitcoinKernel.Nif
+  alias BitcoinKernel.Script.Precomputed
   alias BitcoinKernel.ScriptFlags
   alias BitcoinKernel.Transaction
   alias BitcoinKernel.Transaction.Output
@@ -91,22 +92,9 @@ defmodule BitcoinKernel.Script do
   def verify(script, amount, tx, spent_outputs, input_index, flags \\ nil) do
     flags = flags || ScriptFlags.all()
 
-    case unwrap_verify_args(script, tx, spent_outputs) do
-      {:ok, script_ref, tx_ref, spent_output_refs} ->
-        case Nif.nif_precomputed_transaction_data_create(tx_ref, spent_output_refs) do
-          {:ok, precomputed} ->
-            Nif.nif_script_pubkey_verify(
-              script_ref,
-              amount,
-              tx_ref,
-              precomputed,
-              input_index,
-              flags
-            )
-
-          {:error, reason} ->
-            {:error, reason}
-        end
+    case precompute(tx, spent_outputs) do
+      {:ok, precomputed} ->
+        verify_with_precomputed(script, amount, tx, precomputed, input_index, flags)
 
       {:error, reason} ->
         {:error, reason}
@@ -119,11 +107,14 @@ defmodule BitcoinKernel.Script do
   When verifying multiple inputs of the same transaction, create the
   precomputed data once and reuse it for each input verification.
   """
-  @spec precompute(Transaction.t(), [Output.t()]) :: {:ok, reference()} | {:error, atom()}
+  @spec precompute(Transaction.t(), [Output.t()]) :: {:ok, Precomputed.t()} | {:error, atom()}
   def precompute(tx, spent_outputs) do
     case unwrap_precompute_args(tx, spent_outputs) do
       {:ok, tx_ref, spent_output_refs} ->
-        Nif.nif_precomputed_transaction_data_create(tx_ref, spent_output_refs)
+        case Nif.nif_precomputed_transaction_data_create(tx_ref, spent_output_refs) do
+          {:ok, precomputed_ref} -> {:ok, Precomputed.wrap(precomputed_ref)}
+          {:error, reason} -> {:error, reason}
+        end
 
       {:error, reason} ->
         {:error, reason}
@@ -131,13 +122,13 @@ defmodule BitcoinKernel.Script do
   end
 
   @doc """
-  Verify a script with pre-computed transaction data (for batch verification).
+  Verify a script with precomputed transaction data for batch verification.
   """
   @spec verify_with_precomputed(
           t(),
           integer(),
           Transaction.t(),
-          reference(),
+          Precomputed.t(),
           non_neg_integer(),
           non_neg_integer()
         ) ::
@@ -145,19 +136,19 @@ defmodule BitcoinKernel.Script do
   def verify_with_precomputed(script, amount, tx, precomputed, input_index, flags \\ nil) do
     flags = flags || ScriptFlags.all()
 
-    case unwrap_script_and_tx(script, tx) do
-      {:ok, script_ref, tx_ref} ->
-        Nif.nif_script_pubkey_verify(script_ref, amount, tx_ref, precomputed, input_index, flags)
+    case unwrap_verify_with_precomputed_args(script, tx, precomputed) do
+      {:ok, script_ref, tx_ref, precomputed_ref} ->
+        Nif.nif_script_pubkey_verify(
+          script_ref,
+          amount,
+          tx_ref,
+          precomputed_ref,
+          input_index,
+          flags
+        )
 
       {:error, reason} ->
         {:error, reason}
-    end
-  end
-
-  defp unwrap_verify_args(script, tx, spent_outputs) do
-    with {:ok, script_ref, tx_ref} <- unwrap_script_and_tx(script, tx),
-         {:ok, output_refs} <- unwrap_outputs(spent_outputs) do
-      {:ok, script_ref, tx_ref, output_refs}
     end
   end
 
@@ -168,10 +159,11 @@ defmodule BitcoinKernel.Script do
     end
   end
 
-  defp unwrap_script_and_tx(script, tx) do
+  defp unwrap_verify_with_precomputed_args(script, tx, precomputed) do
     with {:ok, script_ref} <- unwrap_script(script),
-         {:ok, tx_ref} <- unwrap_tx(tx) do
-      {:ok, script_ref, tx_ref}
+         {:ok, tx_ref} <- unwrap_tx(tx),
+         {:ok, precomputed_ref} <- unwrap_precomputed(precomputed) do
+      {:ok, script_ref, tx_ref, precomputed_ref}
     end
   end
 
@@ -180,6 +172,11 @@ defmodule BitcoinKernel.Script do
 
   defp unwrap_tx(%Transaction{} = tx), do: {:ok, Transaction.unwrap(tx)}
   defp unwrap_tx(_), do: {:error, :invalid_transaction}
+
+  defp unwrap_precomputed(%Precomputed{} = precomputed),
+    do: {:ok, Precomputed.unwrap(precomputed)}
+
+  defp unwrap_precomputed(_), do: {:error, :invalid_precomputed}
 
   defp unwrap_outputs(outputs) when is_list(outputs) do
     outputs
