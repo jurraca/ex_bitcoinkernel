@@ -36,7 +36,8 @@ defmodule BitcoinKernel.MixProject do
 
   defp deps do
     [
-      {:elixir_make, "~> 0.9", runtime: false}
+      {:elixir_make, "~> 0.9", runtime: false},
+      {:ex_doc, "~> 0.40.3", only: :dev, runtime: false}
     ]
   end
 
